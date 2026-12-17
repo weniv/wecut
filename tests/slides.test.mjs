@@ -73,7 +73,7 @@ test("add_slides: 말에 맞춰 차례로, 다음 장표까지 보이고 마지�
   const overlays = result.project.overlays;
   assert.equal(overlays.length, 4);
   assert.deepEqual(overlays.slice(0, 3).map((item) => item.character), [slide(1).id, slide(2).id, slide(3).id]);
-  assert.equal(overlays[3].character, "licat", "장표는 먼저 넣은 캐릭터 아래(앞쪽)에 놓인다");
+  assert.equal(overlays[3].character, "licat-face", "장표는 먼저 넣은 캐릭터 아래(앞쪽)에 놓인다");
   const laid = layout(result.project);
   const spans = overlays.slice(0, 3).map((item) => visiblePieces(laid, item)[0]);
   assert.deepEqual(spans.map((piece) => [piece.start, piece.end]), [[0, 12], [12, 20], [20, 25]]);

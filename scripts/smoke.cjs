@@ -152,6 +152,9 @@ require(path.join(appDir, "desktop/main/main.cjs"));
     await waitFor(async () => (await view.executeJavaScript("document.querySelectorAll('.tl-mark').length")) > 0 || null, "AI가 바꾼 곳 표시", 3000);
     assert.match((await mcp.tool("add_subtitles", { items: [{ start: 0.2, end: 1.4, text: "안녕하세요 위니브입니다" }, { start: 1.6, end: 3, text: "두 번째 자막" }] })).text, /자막 2개/);
     assert.match((await mcp.tool("add_character", { character: "라이캣", start: 0, duration: 3 })).text, /라이캣/);
+    // 앱에 든 그림은 쓰는 것만 읽는다: 넣은 캐릭터의 그림과, 캐릭터 패널에 보이는 그림이 실제로 떠야 한다
+    await view.executeJavaScript("[...document.querySelectorAll('.side-tabs button, .panel-tabs button, [role=tab], button')].find((item) => item.textContent.trim() === '캐릭터').click()");
+    await waitFor(async () => (await view.executeJavaScript("[...document.querySelectorAll('.character-grid img')].filter((item) => item.complete && item.naturalWidth > 0).length")) >= 6 || null, "캐릭터 패널의 그림", 8000);
     assert.match((await mcp.tool("add_text", { text: "wecut", start: 0, end: 2, position: "top" })).text, /글자/);
     assert.match((await mcp.tool("set_volume", { start: 0, end: 1, gain_db: 4 })).text, /\+4dB/);
     // 장표: AI가 쓴 HTML을 앱이 그림으로 그려 말에 맞춰 얹는다 (오른쪽에 크게). 그린 PNG와 원본 옆 발표 파일을 본다.

@@ -1,5 +1,6 @@
-// 캐릭터 패널: 위니브 프렌즈를 눌러 재생 위치에 넣는다. 고른 캐릭터·글자의 자리·크기·움직임을 고친다.
+// 캐릭터 패널: 위니브 프렌즈와 그림을 찾아 눌러 재생 위치에 넣는다. 고른 캐릭터·글자의 자리·크기·움직임을 고친다.
 import { useEffect, useMemo, useState } from "react";
+import { choosable, groupOf, groupsOf, searchCharacters, USER_GROUP } from "../../video/characters.js";
 import { ANIMATIONS, POSITIONS } from "../../video/overlays.js";
 import { visiblePieces } from "../../video/timeline.js";
 import { formatTime } from "../../video/time.js";
@@ -7,6 +8,9 @@ import { useGesture } from "../lib/gesture.js";
 import Icon from "./Icon.jsx";
 
 const GRID = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
+
+// 다른 패널에 다녀와도 보던 묶음이 그대로 열린다
+let lastGroup = null;
 
 const TextField = ({ value, onCommit }) => {
   const [text, setText] = useState(value);
@@ -38,7 +42,18 @@ const TextField = ({ value, onCommit }) => {
 };
 
 const CharacterPanel = ({ project, laid, characters, selected, onAdd, onAddText, onChange, onDelete, onSeek, onOpenFolder }) => {
-  const list = useMemo(() => [...characters.values()].filter((item) => !item.slide), [characters]);
+  const list = useMemo(() => [...characters.values()].filter(choosable), [characters]);
+  const groups = useMemo(() => groupsOf(list), [list]);
+  const [picked, setPicked] = useState(lastGroup);
+  const [query, setQuery] = useState("");
+  const group = groups.includes(picked) ? picked : groups.find((name) => name !== USER_GROUP) || groups[0];
+  // 찾는 동안에는 모든 묶음에서 찾는다
+  const shown = useMemo(() => (query.trim() ? searchCharacters(list, query) : list.filter((item) => groupOf(item) === group)), [list, query, group]);
+  const pickGroup = (name) => {
+    lastGroup = name;
+    setPicked(name);
+    setQuery("");
+  };
   const pieces = selected ? visiblePieces(laid, selected) : [];
   const character = selected?.kind === "character" ? characters.get(selected.character) : null;
   // 막대·색 고르기는 한 번 끄는 동안 실행 취소 한 단계
@@ -129,11 +144,23 @@ const CharacterPanel = ({ project, laid, characters, selected, onAdd, onAddText,
         </button>
       </div>
       <p className="panel-note">누르면 재생 위치에 4초 동안 넣어요.</p>
-      <ul className="character-grid">
-        {list.map((item) => (
+      <label className="character-search">
+        <Icon name="magnifying-glass" size="15px" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => event.key === "Escape" && setQuery("")} placeholder="그림 찾기 (예: 라이캣, 놀람, 클릭)" aria-label="그림 찾기" />
+      </label>
+      <div className="character-groups" role="group" aria-label="그림 묶음">
+        {groups.map((name) => (
+          <button key={name} type="button" aria-pressed={!query.trim() && name === group} onClick={() => pickGroup(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {!shown.length && list.length > 0 && <p className="panel-note">맞는 그림이 없어요. 다른 낱말로 찾아 보세요.</p>}
+      <ul className="character-grid" key={query.trim() ? "search" : group}>
+        {shown.map((item) => (
           <li key={item.id}>
-            <button type="button" onClick={() => onAdd(item.id)} title={`${item.name} — ${item.description}`}>
-              <img src={item.url} alt="" crossOrigin="anonymous" draggable={false} />
+            <button type="button" onClick={() => onAdd(item.id)} title={item.description ? `${item.name} — ${item.description}` : item.name}>
+              <img src={item.url} alt="" crossOrigin="anonymous" loading="lazy" decoding="async" draggable={false} />
               <span>{item.name}</span>
             </button>
           </li>

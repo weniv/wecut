@@ -110,7 +110,7 @@ test("자막: 대본으로 만들기 → 고치기 → 모양 → 지우기", ()
 
 test("캐릭터·글자: 이름으로 넣고, 자리·움직임을 고치고, 지운다", () => {
   let { result, next } = apply(state(), "add_character", { character: "라이캣", start: 2, duration: 3 });
-  assert.match(result.text, /\[1\] 라이캣 0:02\.00–0:05\.00, 오른쪽 아래/);
+  assert.match(result.text, /\[1\] 라이캣 얼굴 0:02\.00–0:05\.00, 오른쪽 아래/);
   const licat = next.project.overlays[0];
   assert.ok(licat.x > 0.8 && licat.y > 0.7 && licat.anim === "bounce");
   ({ result, next } = apply(next, "add_character", { character: "binky", start: "0:10", end: "0:12", position: "bottom-left", size: 30, animation: "slide", flip: true }));
@@ -124,7 +124,7 @@ test("캐릭터·글자: 이름으로 넣고, 자리·움직임을 고치고, �
   assert.equal(next.project.overlays.length, 1);
   assert.throws(() => runCommand(next, "add_character", { character: "피카츄", start: 1 }), /캐릭터가 없어요.*라이캣/);
   assert.throws(() => runCommand(next, "add_character", { character: "라이캣", start: 1, position: "아래" }), /position은/);
-  assert.match(runCommand(next, "list_characters", {}).text, /라이캣 \(id: licat, Licat\)/);
+  assert.match(runCommand(next, "list_characters", {}).text, /라이캣 얼굴/);
 });
 
 test("무음: 소리 트랙이 거의 빈 영상은 통째로 자르지 않는다", () => {
@@ -263,7 +263,7 @@ test("복제한 클립: 자막은 두 곳에 보이고, 목록·캐릭터 설명
   const laid = layout(p);
   assert.deepEqual(visiblePieces(laid, p.subtitles[0]).map((piece) => [piece.start, piece.end]), [[15, 17], [25, 27]]);
   assert.match(runCommand(plain(p), "list_subtitles", {}).text, /\[1\] 0:15\.00–0:17\.00, 0:25\.00–0:27\.00  두 번/);
-  assert.match(runCommand(plain(p), "read_project", {}).text, /라이캣 0:12\.00–0:14\.00, 0:22\.00–0:24\.00/);
+  assert.match(runCommand(plain(p), "read_project", {}).text, /라이캣 얼굴 0:12\.00–0:14\.00, 0:22\.00–0:24\.00/);
   // 범위로 찾기·고르기는 어느 한 자리만 걸쳐도 된다 (첫·끝 자리 사이의 빈 곳으로 재지 않는다)
   assert.match(runCommand(plain(p), "list_subtitles", { from: 21, to: 24 }).text, /자막 1개/);
   assert.doesNotMatch(runCommand(plain(p), "list_subtitles", { from: 21, to: 24 }).text, /두 번/, "18~24초 사이에는 보이지 않는다");

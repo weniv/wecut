@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { BridgeError, createBridge } from "./bridge.mjs";
+import { characterListLines } from "../video/characters.js";
 import { checkSlides, deckHtml, MAX_SLIDE_HTML } from "../video/slides.js";
 
 export class ToolError extends Error {}
@@ -221,12 +222,12 @@ export const createTools = ({ userDataDir, launch }) => {
       return `wecut에서 '${opened.title}'을(를) 열었어요 (tab:${opened.tab}).\n${summary.text}`;
     },
 
-    list_characters: async () => {
+    list_characters: async ({ query } = {}) => {
       const { listCharacters } = require("../main/characters.cjs");
       const items = await listCharacters(path.join(userDataDir, "characters"));
       return [
-        "넣을 수 있는 캐릭터 (character에 이름이나 id):",
-        ...items.filter((item) => !item.slide).map((item) => `- ${item.name} (id: ${item.id}${item.en ? `, ${item.en}` : ""}) — ${item.description || ""}`),
+        ...characterListLines(items, query),
+        "",
         "자리(position): top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right",
         "움직임(animation): none(그대로), fade(서서히), slide(아래에서 올라오기), bounce(통통 튀기)",
         `내 그림(PNG, 투명 배경)은 캐릭터 폴더에 넣으면 이름으로 쓸 수 있어요: ${path.join(userDataDir, "characters")}`,

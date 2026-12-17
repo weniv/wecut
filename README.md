@@ -19,7 +19,7 @@ AI와 함께 다듬는 영상 편집기입니다. [wenote](https://github.com/we
 | 멈춘 화면 | 음악만 깐 화면 녹화·게임 녹화: 화면이 한동안 움직이지 않는 곳 찾기(바뀐 점의 비율, 서서히 바뀌는 밝기는 무시), 화면이 소리보다 먼저 끝난 꼬리 찾기, 멈칫(짧은 움직임)도 함께, 끝 장면 남기고 자르기, 구간별 움직임·밝기 훑어보기, 대본이 있으면 말하는 곳은 남기고(강의 녹화), 말소리 같은데 대본이 없으면 먼저 알림 |
 | 소리 | 구간·클립 음량(막대·숫자 dB), 소리 끄기, 내보낼 때 소리 고르게(loudnorm, 내보내기 창) |
 | 자막 | 음성 인식(whisper.cpp, 이 컴퓨터에서), 대본으로 자막 만들기(문장 단위로 고르게 나눔), 자막 고치기·옮기기·나누기·합치기·찾아 바꾸기, 화면의 자막을 두 번 눌러 고치기, 모양 5가지, SRT 내보내기·가져오기 |
-| 캐릭터·글자 | 위니브 프렌즈 22종(투명 배경), 내 PNG 그림(캐릭터 폴더), 제목 글자 상자, 자리·크기·움직임(서서히·올라오기·통통)·좌우 뒤집기 |
+| 캐릭터·글자 | 그림 382장(투명 배경, 찾기·묶음: 위니브 프렌즈 28종의 이모티콘·얼굴, 화살표·강조, 빈 말풍선·판, 영상·컴퓨터·돈·효과·사물·제주), 내 PNG 그림(캐릭터 폴더), 제목 글자 상자, 자리·크기·움직임(서서히·올라오기·통통)·좌우 뒤집기 |
 | 장표 | 말에 맞춰 넘어가는 발표 화면: AI가 대본을 읽고 HTML로 쓴 장표를 1920×1080 그림으로 그려, 그 주제를 말하기 시작할 때 나타나게 얹는다(화면 가득 또는 오른쪽에 크게). 원본 옆에 브라우저로 여는 발표 파일(.html)도 남는다 (AI 연결) |
 | 내보내기 | MP4(H.264·AAC), 화질 3단계, 그래픽 카드 인코더 자동(NVIDIA·Intel·AMD·Apple), 진행률·그만두기 |
 | AI 연결 | Claude Desktop·Claude Code·ChatGPT Desktop(MCP) — 아래 |
@@ -124,7 +124,7 @@ desktop/
   video/       편집 엔진 (화면·메인·MCP 공용): time, timeline(컷), levels(무음·소리 크기), transcript(대본), subtitles, overlays, slides(장표 문서·발표 파일), project(.wnv), commands(AI 명령), exportPlan(ffmpeg)
   main/        Electron 메인: 창·탭·파일·영상 통로(main.cjs), media(ffmpeg), stt(음성 인식), exporter, characters, slides(장표 그리기), 메뉴, 설정, AI 통로(aiBridge), AI 앱 설정(claudeConfig·chatgptConfig)
   mcp/         AI 연결 MCP 서버(server.cjs), 도구(tools.mjs), 앱 통로 손님(bridge.mjs)
-  characters/  위니브 프렌즈 그림과 목록(catalog.js)
+  characters/  위니브 프렌즈·사물 그림과 목록(catalog.js), 예전 프로젝트용 옛 그림 목록(retired.js)
   renderer/    화면 (React): Editor(편집 상태·AI 부탁), Preview, Timeline, Inspector, 대본·자막·캐릭터·AI 패널, 내보내기·무음 창
 engines/       음성 인식 엔진 (scripts/fetch-engines.mjs, 저장소에는 넣지 않음)
 ```
@@ -168,4 +168,4 @@ whisper.cpp(MIT)와 FFmpeg 6.1.1(GPL-3.0)을 함께 배포합니다. FFmpeg는 �
 - Mac: ffmpeg-static의 Mac 빌드는 `--enable-nonfree`(다시 배포할 수 없음)라 쓰지 않고, `scripts/build-ffmpeg-mac.sh`가 FFmpeg 6.1.1 + x264를 소스로 빌드하고 그 소스를 묶는다.
 - `scripts/publish-release.mjs`는 소스 묶음이 없으면 배포하지 않는다.
 
-위니브 프렌즈 캐릭터 © WENIV (원본과 만드는 방법: `scripts/build-characters.py`).
+위니브 프렌즈 캐릭터와 그림 © WENIV (만드는 방법: `scripts/build-characters.py`).

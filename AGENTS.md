@@ -24,13 +24,14 @@
 - **데스크톱과 웹이 화면을 나눠 쓴다**: `desktop/renderer`가 두 판의 화면이고, 차이는 `window.wnv` 통로(데스크톱 `preload.cjs` ↔ 웹 `web/client/doc/bridge.js`)와 메뉴(데스크톱 `main/menu.cjs` ↔ 웹 `web/client/host/main.js`)에만 있다. 통로에 기능을 더하면 두 곳 다, 메뉴 항목도 두 곳 다 고친다.
 - **내보내기는 둘이다**: 데스크톱은 ffmpeg(`video/exportPlan.js`, `main/exporter.cjs`), 웹은 브라우저 안 WebCodecs(`web/client/local/exporter.js`). 내보내기에 영향이 가는 것(새 효과·속도 등)은 두 경로 모두 만들고 `npm test`와 `web:privacy`로 확인한다. 화면 돌리기는 원본(media)의 `turn` 하나를 미리보기·타임라인 그림·`media.frame`·두 내보내기가 모두 `turnOf`로 읽는다. 속도·crop·배경 음악·소리 서서히는 아직 없다.
 - **가족 공통 파일은 여기서 고치지 않는다**: `desktop/main/claudeCode.cjs`·`terminal.cjs`·`aiConfig.cjs`·`codex.cjs`·`codexConnection.cjs`, `tests/claude-code.test.mjs`·`ai-connection.test.mjs`, `scripts/claude-code-check.mjs`·`ai-smoke.cjs`·`ai-connection-check.mjs`·`smoke-errors.cjs`는 wenote가 원본이고 wenote의 `npm run sync:claude-code`가 덮어쓴다. 고칠 일이 있으면 wenote 담당에게 넘긴다.
+- **그림 목록** `desktop/characters/catalog.js`는 `scripts/build-characters.py`가 만든다(손으로 고치지 않는다). 고르고 찾는 규칙은 `desktop/video/characters.js` 하나를 화면·명령·MCP가 함께 쓴다. `retired.js`의 옛 그림과 이미 나간 그림의 id는 사용자의 `.wnv`가 가리키므로 지우거나 바꾸지 않는다. 그림은 수백 장이라 쓰는 것만 읽으니, 장면을 그림으로 만드는 새 길을 더하면 먼저 `ensureImages`를 기다린다.
 - **엔진 묶음** `desktop/video/`는 화면·메인·MCP가 함께 쓰는 순수 계산이라 DOM·Node API를 쓰지 않는다. 시험(`tests/`)은 여기를 직접 부른다.
 
 ## 확인하는 법
 
 | 바꾼 것 | 돌릴 것 | 이 컴퓨터에서 걸린 시간 |
 | --- | --- | --- |
-| 엔진·명령·MCP | `node --test tests/*.test.mjs` (166개) | 10~14초 |
+| 엔진·명령·MCP | `node --test tests/*.test.mjs` (171개) | 10~14초 |
 | 화면 | `npm run build` 뒤 `npm run smoke` (실제 Electron, MCP·복사·붙여넣기·막대 실행 취소·J/K/L·내보내기) | 5~13초 + 17~20초 |
 | 웹판 | `npm run web:build` 뒤 `npm run web:privacy` | 16~23초 + 32초(Edge 하나) |
 | 의존성 | `npm ci`, `npm audit --omit=dev` | 57초 |

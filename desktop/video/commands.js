@@ -7,6 +7,7 @@
 // 시간은 모두 "편집된 결과 영상" 기준 초(또는 분:초)다.
 import { autoThreshold, findSilences, loudness, voicedRatio } from "./levels.js";
 import { findSceneChanges, findStills, meanBrightness, movingRatio, pictureEnd, STILL_RATIO } from "./motion.js";
+import { characterListLines, findCharacter, missingCharacterText } from "./characters.js";
 import { ANIMATIONS, DEFAULT_CHARACTER, DEFAULT_TEXT, POSITIONS, positionName, positionOf, refitOverlay } from "./overlays.js";
 import { mediaById, turnedSize, turnOf } from "./project.js";
 import { SUBTITLE_PRESETS, addCues, cuesFromOutput, cuesFromTranscript, normalizeStyle, visibleCues, subtitlesFromTranscript, describeCleaning, replaceInCues, splitCue, mergeCues, textSplitIndex } from "./subtitles.js";
@@ -152,14 +153,9 @@ const segmentRefs = (state, refs, mediaArg) => {
   return groups;
 };
 
-const findCharacter = (characters, query) => {
-  const text = String(query || "").trim().toLowerCase();
-  if (!text) fail("character에 캐릭터 이름을 주세요. list_characters로 볼 수 있어요.");
-  const exact = characters.find((item) => [item.id, item.name, item.en].some((value) => String(value || "").toLowerCase() === text));
-  if (exact) return exact;
-  const partial = characters.find((item) => !item.slide && [item.id, item.name, item.en].some((value) => String(value || "").toLowerCase().includes(text)));
-  if (partial) return partial;
-  return fail(`'${query}' 캐릭터가 없어요. 있는 캐릭터: ${characters.map((item) => item.name).join(", ")}`);
+const needCharacter = (characters, query) => {
+  if (!String(query || "").trim()) fail("character에 캐릭터 이름을 주세요. list_characters로 볼 수 있어요.");
+  return findCharacter(characters, query) || fail(missingCharacterText(characters, query));
 };
 
 /** 보이는 자리들 (같은 원본이 순서를 바꾸거나 복제한 클립에서 여러 번 보이면 자리마다) */
@@ -625,10 +621,10 @@ const audioLevels = (state, args) => {
   return { text: lines.join("\n") };
 };
 
-const listCharacters = (state) => ({
+const listCharacters = (state, args = {}) => ({
   text: [
-    "넣을 수 있는 캐릭터 (character에 이름이나 id를 주세요):",
-    ...(state.characters || []).filter((item) => !item.slide).map((item) => `- ${item.name} (id: ${item.id}${item.en ? `, ${item.en}` : ""}) — ${item.description || ""}`),
+    ...characterListLines(state.characters || [], args.query),
+    "",
     `자리(position): ${Object.entries(POSITIONS).map(([key, label]) => `${key}(${label})`).join(", ")}`,
     `움직임(animation): ${Object.entries(ANIMATIONS).map(([key, label]) => `${key}(${label})`).join(", ")}`,
   ].join("\n"),
@@ -1059,7 +1055,7 @@ const addOverlay = (state, args, kind) => {
   const frameAspect = project.output.width / project.output.height;
   let overlay;
   if (kind === "character") {
-    const character = findCharacter(state.characters || [], args.character);
+    const character = needCharacter(state.characters || [], args.character);
     const aspect = character.width / character.height;
     overlay = { kind, character: character.id, ...placement(args, DEFAULT_CHARACTER, aspect, frameAspect), anim: animArg(args.animation, DEFAULT_CHARACTER.anim), flip: !!args.flip };
   } else {
@@ -1106,7 +1102,7 @@ const updateOverlay = (state, args) => {
     const anchor = anchorRange(project, start, end);
     item = { ...item, media: anchor.media, start: r3(anchor.start), end: r3(anchor.end) };
   }
-  if (item.kind === "character" && args.character !== undefined) item.character = findCharacter(state.characters || [], args.character).id;
+  if (item.kind === "character" && args.character !== undefined) item.character = needCharacter(state.characters || [], args.character).id;
   const character = item.kind === "character" ? (state.characters || []).find((entry) => entry.id === item.character) : null;
   const aspect = character ? character.width / character.height : textAspect(args.text ?? item.text);
   item = { ...item, ...placement(args, item.kind === "character" ? DEFAULT_CHARACTER : DEFAULT_TEXT, aspect, frameAspect, item) };

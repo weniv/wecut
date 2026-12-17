@@ -305,28 +305,47 @@ const Editor = ({ initial, payload, onReady }) => {
     return { done: media.filter((item) => motionJobs.current.get(item.path)?.done).length, total: media.length };
   };
 
-  /** 캐릭터(장표 포함) 목록과 그림을 다시 읽는다. 이미 읽은 그림은 다시 받지 않는다 */
+  /**
+   * 프로젝트가 쓰는 캐릭터(장표 포함)의 그림을 읽어 둔다. 앱에 든 그림이 수백 장이라 목록만 먼저 읽고, 그림은 쓰는 것만 읽는다.
+   * 장면을 그림으로 만들기 전에는 이것을 기다린다 (안 기다리면 캐릭터가 빠진 장면이 나간다).
+   */
+  const imageJobs = useRef(new Map());
+  const ensureImages = useCallback(async (target) => {
+    const used = [...new Set(target.overlays.filter((item) => item.kind === "character").map((item) => item.character))];
+    await Promise.all(
+      used.map((id) => {
+        const entry = charactersRef.current.get(id);
+        if (!entry || entry.image || entry.broken) return null;
+        if (!imageJobs.current.has(entry.url)) {
+          const job = new Promise((resolve) => {
+            const image = new Image();
+            image.crossOrigin = "anonymous";
+            image.onload = () => resolve({ image });
+            image.onerror = () => resolve({ image: null, broken: true });
+            image.src = entry.url;
+          }).then((loaded) => {
+            imageJobs.current.delete(entry.url);
+            const now = charactersRef.current.get(id);
+            if (now?.url !== entry.url) return;
+            const map = new Map(charactersRef.current).set(id, { ...now, ...loaded });
+            charactersRef.current = map;
+            setCharacters(map);
+          });
+          imageJobs.current.set(entry.url, job);
+        }
+        return imageJobs.current.get(entry.url);
+      })
+    );
+  }, []);
+
+  /** 캐릭터(장표 포함) 목록을 다시 읽는다. 이미 읽은 그림은 다시 받지 않는다 */
   const reloadCharacters = useCallback(async () => {
     const list = await api.characters();
     const known = charactersRef.current;
-    const entries = await Promise.all(
-      list.map(
-        (item) =>
-          new Promise((resolve) => {
-            const loaded = known.get(item.id);
-            if (loaded?.image && loaded.url === item.url) {
-              resolve([item.id, loaded]);
-              return;
-            }
-            const image = new Image();
-            image.crossOrigin = "anonymous";
-            image.onload = () => resolve([item.id, { ...item, image }]);
-            image.onerror = () => resolve([item.id, { ...item, image: null }]);
-            image.src = item.url;
-          })
-      )
-    );
-    const map = new Map(entries);
+    const map = new Map(list.map((item) => {
+      const loaded = known.get(item.id);
+      return [item.id, loaded?.image && loaded.url === item.url ? { ...item, image: loaded.image } : item];
+    }));
     charactersRef.current = map;
     setCharacters(map);
     return map;
@@ -336,6 +355,10 @@ const Editor = ({ initial, payload, onReady }) => {
     reloadCharacters();
     return api.on("characters:changed", () => reloadCharacters());
   }, [reloadCharacters]);
+
+  useEffect(() => {
+    ensureImages(project);
+  }, [ensureImages, project.overlays, characters]);
 
   useEffect(() => {
     api.stt.status().then(setSttStatus);
@@ -930,6 +953,7 @@ const Editor = ({ initial, payload, onReady }) => {
       bytes = null;
     }
     if (!bytes) return flash("이 장면의 그림을 꺼내지 못했어요.", "error");
+    await ensureImages(current);
     const png = await composeFramePng(current, t, bytes, { characters: charactersRef.current });
     const saved = await api.image.save({ bytes: png, suggestedName: `${stripExt(titleRef.current || "장면")} ${formatTime(t, 1).replace(/:/g, "-")}` });
     if (saved) flash(`장면을 그림으로 저장했어요: ${fileName(saved)}`);
@@ -1469,6 +1493,7 @@ const Editor = ({ initial, payload, onReady }) => {
         }
         const images = [];
         const laidNow = layout(current);
+        await ensureImages(current);
         for (const t of times) {
           const where = locate(current, t, laidNow);
           const media = current.media.find((item) => item.id === where?.clip.media);

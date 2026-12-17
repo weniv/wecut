@@ -1,7 +1,7 @@
 {
   "name": "wecut",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "영상 편집기 — AI(Claude·ChatGPT)가 컷·무음·음량·자막·캐릭터를 편집하는 모습을 보며 함께 다듬는 영상",
   "author": "WENIV",
   "license": "MIT",

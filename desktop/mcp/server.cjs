@@ -48,7 +48,7 @@ const INSTRUCTIONS = `wecut은 영상 편집기다. 이 연결로 사용자 컴�
 - 자막: 대본이 있으면 make_subtitles로 만든다 (되풀이된 문장·너무 짧은 조각·감탄사뿐인 자막은 저절로 걸러지고, 걸러 낸 것을 알려 준다). 고칠 때는 list_subtitles → edit_subtitles. 같은 낱말이 여러 자막에서 틀렸으면 replace_in_subtitles로 한 번에 바꾼다. 모양은 set_subtitle_style.
 - 영상이 옆으로 누워 있으면 rotate_video로 세운다 (자막·캐릭터를 넣기 전에).
 - 클립 순서는 move_clip, 클립 복제·다른 자리에 한 번 더·잘라 낸 곳 되살리기는 insert_clips(원본 시간). 자막을 나누고 합칠 때는 split_subtitle·merge_subtitles.
-- 캐릭터: list_characters로 이름을 보고 add_character. 자막이 아래 가운데에 있으니 캐릭터는 보통 오른쪽 아래·왼쪽 아래에 둔다. 제목·강조 글은 add_text.
+- 캐릭터·그림: list_characters로 이름을 보고 add_character. 위니브 프렌즈 이모티콘(예: 라이캣 엄지척, 베니 당황)과 화살표·강조, 빈 말풍선·판, 영상·컴퓨터·돈·효과 그림이 있다. 말의 뜻에 맞는 것을 골라 짧게(2~4초) 넣고, 너무 자주 넣지 않는다. 빈 말풍선·판 위에는 add_text로 글자를 얹는다. 자막이 아래 가운데에 있으니 캐릭터는 보통 오른쪽 아래·왼쪽 아래에 둔다. 제목·강조 글은 add_text.
 - 장표(말에 맞춰 넘어가는 발표 화면): "말에 맞춰 장표 만들어 줘"라고 하면 이렇게 한다.
   1) transcribe → read_transcript로 무엇을 언제 말하는지 본다. 컷 편집을 할 거면 먼저 끝낸다 (자르면 시간이 당겨진다).
   2) 말의 흐름을 주제별로 나눠 장표 한 장씩 정한다 (보통 20~60초에 한 장, 제목 장 포함). 장표의 start는 그 주제를 말하기 시작하는 문장의 시작 시각이다.
@@ -243,8 +243,8 @@ const TOOLS = [
   {
     name: "list_characters",
     title: "캐릭터 목록",
-    description: "넣을 수 있는 위니브 프렌즈 캐릭터와 사용자가 넣은 그림, 자리·움직임 이름.",
-    inputSchema: { type: "object", properties: {} },
+    description: "넣을 수 있는 그림 이름: 위니브 프렌즈 이모티콘, 화살표·강조, 빈 말풍선·판, 영상·컴퓨터·돈·효과·제주 그림, 사용자가 넣은 그림. 자리·움직임 이름도 알려 준다.",
+    inputSchema: { type: "object", properties: { query: { type: "string", description: "찾을 낱말 (선택, 예: 라이캣, 놀람, 화살표, 클릭)" } } },
     annotations: read,
   },
   {
@@ -485,12 +485,12 @@ const TOOLS = [
   {
     name: "add_character",
     title: "캐릭터 넣기",
-    description: "위니브 캐릭터를 start부터 end(또는 duration초)까지 화면에 얹는다. 기본: 오른쪽 아래, 크기 38%, 통통 튀기.",
+    description: "위니브 캐릭터나 그림(화살표·말풍선 등)을 start부터 end(또는 duration초)까지 화면에 얹는다. 기본: 오른쪽 아래, 크기 38%, 통통 튀기.",
     inputSchema: {
       type: "object",
       properties: {
         project: PROJECT,
-        character: { type: "string", description: "캐릭터 이름이나 id (list_characters, 예: 라이캣)" },
+        character: { type: "string", description: "그림 이름이나 id (list_characters, 예: 라이캣 엄지척, 화살표 오른쪽)" },
         start: TIME("나타나는 시각"),
         end: TIME("사라지는 시각 (선택)"),
         duration: { type: "number", description: "end 대신 보이는 시간 (초, 기본 4)" },
