@@ -1,0 +1,152 @@
+// 프로젝트 파일(.wnv): 원본 영상은 그대로 두고 편집 내용만 적는 JSON.
+//
+// { format: "wecut", version: 1, media: [...], clips: [...], subtitles: [...], overlays: [...],
+//   subtitleStyle, audio: { normalize, target }, output: { width, height, fps }, transcripts: { [mediaId]: 대본 } }
+// 원본 영상 경로는 절대 경로와 함께 프로젝트 파일 기준 상대 경로도 적어, 폴더째 옮겨도 다시 찾는다.
+import { normalizeStyle } from "./subtitles.js";
+import { r3 } from "./time.js";
+
+export const FORMAT = "wecut";
+export const VERSION = 1;
+export const PROJECT_EXTENSION = "wnv";
+export const VIDEO_EXTENSIONS = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "wmv", "mts", "m2ts", "3gp", "flv"];
+
+export class ProjectError extends Error {}
+
+const even = (value) => Math.max(2, Math.round(value / 2) * 2);
+const OUTPUT_FPS = [24, 25, 30, 50, 60];
+
+/** 결과 영상 크기·초당 장면: 첫 영상을 따르되 짝수 크기, 흔한 초당 장면 수로 */
+export const outputFor = (info) => {
+  const fps = OUTPUT_FPS.reduce((best, value) => (Math.abs(value - (info.fps || 30)) < Math.abs(best - (info.fps || 30)) ? value : best), 30);
+  const width = info.width || 1920;
+  const height = info.height || 1080;
+  // 4K보다 크면 줄인다
+  const scale = Math.min(1, 3840 / Math.max(width, height));
+  return { width: even(width * scale), height: even(height * scale), fps };
+};
+
+export const mediaEntry = (id, info) => ({
+  id,
+  path: info.path,
+  name: info.name || String(info.path).split(/[\\/]/).pop(),
+  duration: r3(info.duration),
+  width: info.width || 0,
+  height: info.height || 0,
+  fps: info.fps || 0,
+  hasVideo: !!info.hasVideo,
+  hasAudio: !!info.hasAudio,
+  size: info.size || 0,
+  mtimeMs: info.mtimeMs || 0,
+  // 녹화 중 표시한 구간 (MP4 장, 원본 시간)
+  ...(Array.isArray(info.chapters) && info.chapters.length ? { chapters: info.chapters.map((item) => ({ start: r3(item.start), end: r3(item.end), title: String(item.title || "") })) } : {}),
+});
+
+/**
+ * 영상 하나로 새 프로젝트
+ * @param {{ path, name, duration, width, height, fps, hasVideo, hasAudio }} info main/media.cjs probe 결과
+ */
+export const createProject = (info) => {
+  if (!info?.hasVideo) throw new ProjectError("영상이 들어 있는 파일만 열 수 있어요.");
+  if (!(info.duration > 0)) throw new ProjectError("영상 길이를 알 수 없어요.");
+  return {
+    format: FORMAT,
+    version: VERSION,
+    media: [mediaEntry("m1", info)],
+    clips: [{ id: 1, media: "m1", in: 0, out: r3(info.duration), gain: 0 }],
+    subtitles: [],
+    overlays: [],
+    subtitleStyle: normalizeStyle({}),
+    audio: { normalize: false, target: -14 },
+    output: outputFor(info),
+  };
+};
+
+/** 영상을 하나 더 넣는다 (맨 끝 또는 index 자리) */
+export const addMedia = (project, info, index = project.clips.length) => {
+  if (!info?.hasVideo) throw new ProjectError("영상이 들어 있는 파일만 넣을 수 있어요.");
+  let media = project.media.find((item) => item.path === info.path);
+  let next = project;
+  if (!media) {
+    const id = `m${project.media.reduce((max, item) => Math.max(max, Number(item.id.slice(1)) || 0), 0) + 1}`;
+    media = mediaEntry(id, info);
+    next = { ...project, media: [...project.media, media] };
+  }
+  const clipId = next.clips.reduce((max, clip) => Math.max(max, clip.id), 0) + 1;
+  const clips = [...next.clips];
+  clips.splice(Math.max(0, Math.min(clips.length, index)), 0, { id: clipId, media: media.id, in: 0, out: r3(media.duration), gain: 0 });
+  return { project: { ...next, clips }, media };
+};
+
+const relativePath = (from, to) => {
+  // 같은 드라이브·같은 뿌리일 때만 상대 경로 (브라우저에서도 돌도록 path 모듈 없이)
+  const split = (value) => String(value).replace(/\\/g, "/").split("/");
+  const a = split(from);
+  const b = split(to);
+  if (!a.length || !b.length || a[0].toLowerCase() !== b[0].toLowerCase()) return null;
+  let i = 0;
+  while (i < a.length && i < b.length - 1 && a[i].toLowerCase() === b[i].toLowerCase()) i += 1;
+  return [...Array(a.length - i).fill(".."), ...b.slice(i)].join("/");
+};
+
+const dirOf = (filePath) => String(filePath).replace(/[\\/][^\\/]*$/, "");
+
+/**
+ * 저장할 JSON 글
+ * @param {object} project
+ * @param {Record<string, object>} transcripts 원본별 대본
+ * @param {string|null} filePath 저장할 프로젝트 파일 경로 (상대 경로 계산)
+ */
+export const serializeProject = (project, transcripts = {}, filePath = null) => {
+  const base = filePath ? dirOf(filePath) : null;
+  const media = project.media.map((item) => ({ ...item, relativePath: base ? relativePath(base, item.path) : undefined }));
+  const kept = Object.fromEntries(Object.entries(transcripts || {}).filter(([id, value]) => value && project.media.some((item) => item.id === id)));
+  return `${JSON.stringify({ ...project, format: FORMAT, version: VERSION, media, transcripts: kept }, null, 1)}\n`;
+};
+
+const finite = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
+
+/**
+ * 프로젝트 파일 읽기. 형식을 확인하고 빠진 값을 채운다.
+ * @returns {{ project, transcripts }}
+ */
+export const parseProject = (text) => {
+  let data;
+  try {
+    data = JSON.parse(String(text).replace(/^﻿/, ""));
+  } catch {
+    throw new ProjectError("wecut 프로젝트 파일이 아니에요 (JSON 형식 오류).");
+  }
+  if (data?.format !== FORMAT) throw new ProjectError("wecut 프로젝트 파일이 아니에요.");
+  if (Number(data.version) > VERSION) throw new ProjectError("더 새로운 wecut에서 만든 프로젝트예요. 앱을 새로 설치해 주세요.");
+  const media = (Array.isArray(data.media) ? data.media : []).filter((item) => item && typeof item.id === "string" && typeof item.path === "string");
+  if (!media.length) throw new ProjectError("프로젝트에 원본 영상이 없어요.");
+  const ids = new Set(media.map((item) => item.id));
+  const clips = (Array.isArray(data.clips) ? data.clips : [])
+    .filter((clip) => clip && ids.has(clip.media) && finite(clip.out) > finite(clip.in))
+    .map((clip, index) => ({ id: finite(clip.id, index + 1), media: clip.media, in: finite(clip.in), out: finite(clip.out), gain: finite(clip.gain), ...(clip.muted ? { muted: true } : {}) }));
+  const subtitles = (Array.isArray(data.subtitles) ? data.subtitles : [])
+    .filter((cue) => cue && ids.has(cue.media) && finite(cue.end) > finite(cue.start))
+    .map((cue, index) => ({ id: finite(cue.id, index + 1), media: cue.media, start: finite(cue.start), end: finite(cue.end), text: String(cue.text ?? "") }));
+  const overlays = (Array.isArray(data.overlays) ? data.overlays : [])
+    .filter((item) => item && ids.has(item.media) && ["character", "text"].includes(item.kind) && finite(item.end) > finite(item.start))
+    .map((item, index) => ({ ...item, id: finite(item.id, index + 1), start: finite(item.start), end: finite(item.end), x: finite(item.x, 0.5), y: finite(item.y, 0.5), size: finite(item.size, 0.3) }));
+  const first = media[0];
+  const project = {
+    format: FORMAT,
+    version: VERSION,
+    media: media.map(({ relativePath: _relative, ...item }) => ({ ...item, duration: finite(item.duration) })),
+    clips,
+    subtitles,
+    overlays,
+    subtitleStyle: normalizeStyle(data.subtitleStyle || {}),
+    audio: { normalize: !!data.audio?.normalize, target: Math.min(-8, Math.max(-30, finite(data.audio?.target, -14))) },
+    output: data.output?.width && data.output?.height ? { width: finite(data.output.width), height: finite(data.output.height), fps: finite(data.output.fps, 30) } : outputFor(first),
+    // 단어장: 음성 인식에 미리 알려 줄 고유명사·용어 (쉼표로 이음)
+    ...(typeof data.vocabulary === "string" && data.vocabulary.trim() ? { vocabulary: data.vocabulary.trim().slice(0, 400) } : {}),
+  };
+  const relatives = Object.fromEntries(media.map((item) => [item.id, item.relativePath || null]));
+  return { project, transcripts: data.transcripts && typeof data.transcripts === "object" ? data.transcripts : {}, relatives };
+};
+
+export const mediaById = (project, id) => project.media.find((item) => item.id === id);

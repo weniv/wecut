@@ -1,0 +1,24 @@
+node_modules/
+dist-desktop/
+release/
+scratch/
+engines/
+.DS_Store
+*.log
+# 빌드할 때 LICENSE에서 만든다 (scripts/installer-license.mjs)
+desktop/build/installer-license.txt
+claude/
+dist-web/
+.web-data/
+# Local document validation and credentials must never be published.
+.local-validation/
+local-documents/
+web/.env
+.env
+*.tgz
+
+# 서명 인증 정보(Azure 서비스 주체)·토큰 메모는 저장소 밖에 두지만, 혹시 들어와도 올라가지 않게
+azuer인증.txt
+*인증*.txt
+token.md
+token.txt

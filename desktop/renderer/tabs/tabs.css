@@ -1,0 +1,211 @@
+/* 탭 줄. 높이는 main.cjs의 TAB_BAR_HEIGHT(38px)와 같다. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #e9ebf0;
+  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  font-size: 13px;
+  color: #47494d;
+  user-select: none;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid #d9dbe0;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 200px;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 96px;
+  max-width: 220px;
+  height: 31px;
+  margin-bottom: -1px;
+  padding: 0 6px 0 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: #6c7074;
+  cursor: default;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.tab:hover {
+  background: #f3f5fa;
+  color: #47494d;
+}
+
+/* 고른 탭은 아래 편집 화면과 이어진 흰 탭 */
+.tab.is-active {
+  border-color: #d9dbe0;
+  background: #fff;
+  color: #121314;
+  font-weight: 600;
+}
+
+/* 탭 사이 옅은 구분선 (고른 탭·마우스를 올린 탭 옆은 뺀다) */
+.tab:not(.is-active):not(:hover) + .tab:not(.is-active):not(:hover)::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -2px;
+  width: 1px;
+  background: #d0d3d9;
+}
+
+.tab.is-dragging {
+  opacity: 0.5;
+}
+
+.tab[data-drop="before"] {
+  box-shadow: inset 2px 0 0 #2e6ff2;
+}
+
+.tab[data-drop="after"] {
+  box-shadow: inset -2px 0 0 #2e6ff2;
+}
+
+.tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 닫기 단추: 저장한 탭은 ×(고른 탭·마우스를 올린 탭에서만 또렷하게), 저장하지 않은 탭은 ● */
+.tab-close {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: #8d9299;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.tab-close svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+}
+
+.tab.is-active .tab-close svg,
+.tab:hover .tab-close svg {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  background: #dfe2e8;
+  color: #121314;
+}
+
+.tab-dot {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.tab.is-dirty .tab-dot {
+  display: block;
+}
+
+.tab.is-dirty .tab-close {
+  color: #47494d;
+}
+
+.tab.is-dirty .tab-close svg {
+  position: absolute;
+  opacity: 0;
+}
+
+/* 저장하지 않은 탭도 닫기 단추에 마우스를 올리면 ●가 ×로 바뀐다 */
+.tab.is-dirty .tab-close:hover .tab-dot {
+  display: none;
+}
+
+.tab.is-dirty .tab-close:hover svg {
+  position: static;
+  opacity: 1;
+}
+
+.tab-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  /* 탭은 아래에 붙어 있으므로 줄 가운데가 아니라 탭 제목 높이에 맞춘다 */
+  align-self: flex-end;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 1px;
+  margin-left: 4px;
+  border-radius: 7px;
+  color: #6c7074;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.tab-add svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tab-add:hover {
+  background: #dfe2e8;
+  color: #121314;
+}
+
+/* AI가 이 탭을 고치는 중 */
+.tab-ai {
+  display: none;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2e6ff2;
+  animation: tab-ai-pulse 1.2s ease-in-out infinite;
+}
+
+.tab.is-ai .tab-ai {
+  display: block;
+}
+
+@keyframes tab-ai-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}

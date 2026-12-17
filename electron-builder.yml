@@ -1,0 +1,84 @@
+# wecut 설치 파일 만들기 (npm run dist:win / dist:mac)
+# Windows 설치 파일은 Windows에서, Mac dmg는 Mac에서 만든다. 먼저 node scripts/fetch-engines.mjs로 음성 인식 엔진을 받아 둔다.
+appId: kr.weniv.wenote.video
+productName: wecut
+copyright: © WENIV
+directories:
+  output: release
+  buildResources: desktop/build
+# 화면은 dist-desktop에 하나로 묶여 있다. 편집 엔진(desktop/video)은 화면·메인·AI 연결(MCP)이 함께 쓰므로 소스 그대로 넣는다.
+# node_modules에서는 AI 앱 설정을 고치는 smol-toml만 들어간다. ffmpeg와 음성 인식 엔진은 아래 extraResources로 넣는다.
+files:
+  - package.json
+  - LICENSE
+  - THIRD-PARTY-NOTICES.txt
+  - desktop/main/**
+  - desktop/mcp/**
+  - desktop/video/**
+  - desktop/characters/**
+  - desktop/fonts/**
+  - desktop/preload.cjs
+  - desktop/tabsPreload.cjs
+  - desktop/build/icon.png
+  - dist-desktop/**
+# AI 앱(Claude Desktop 등)이 실행 파일을 Node 모드로 띄워 돌리는 파일, ffmpeg가 직접 읽는 캐릭터 그림은 app.asar 밖에 둔다
+asarUnpack:
+  - desktop/mcp/server.cjs
+  - desktop/characters/*.png
+  # 장표 창(main/slides.cjs)이 file:// 주소로 읽는 글꼴
+  - desktop/fonts/*.ttf
+npmRebuild: false
+# 자동 업데이트는 아직 쓰지 않는다. 배포는 weniv/wenote-releases 저장소의 릴리스로 한다 (scripts/publish-release.mjs)
+publish: null
+fileAssociations:
+  - ext: wnv
+    name: wecut 프로젝트
+    description: wecut 프로젝트
+    role: Editor
+
+win:
+  icon: desktop/build/icon.png
+  # 코드 서명(Azure Artifact Signing)은 여기 두지 않고 CI(.github/workflows/desktop.yml)가 Secret이 있을 때
+  # -c.win.azureSignOptions.*로 붙인다. 그래서 인증 정보가 없는 로컬 빌드는 서명 없이 만들어진다.
+  # electron-builder는 기본으로 .exe만 서명한다. 0.9.0까지 whisper·ggml DLL이 서명 없이 나가서
+  # Windows 스마트 앱 컨트롤이 whisper-cli.exe가 DLL을 불러올 때 막았다(음성 인식 실패). DLL도 서명한다.
+  signExts: [".dll"]
+  extraResources:
+    - from: engines/win32-x64
+      to: engines/win32-x64
+    # 파일 하나로 적으면 electron-builder가 그냥 복사만 해 서명하지 않는다. 폴더 + filter로 적어 ffmpeg.exe도 서명되게 한다 (결과 경로는 같다)
+    - from: node_modules/ffmpeg-static
+      to: ffmpeg
+      filter: [ffmpeg.exe]
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  # 한글이 깨지지 않게 UTF-8 BOM을 붙인 사본을 쓴다 (scripts/installer-license.mjs가 LICENSE에서 만든다)
+  license: desktop/build/installer-license.txt
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  shortcutName: wecut
+  artifactName: wecut-${version}-windows-${arch}-setup.${ext}
+portable:
+  artifactName: wecut-${version}-windows-${arch}-portable.${ext}
+
+mac:
+  icon: desktop/build/icon.png
+  category: public.app-category.video
+  extraResources:
+    - from: engines/darwin-arm64
+      to: engines/darwin-arm64
+    # ffmpeg-static의 Mac 빌드는 nonfree(배포 불가)라 쓰지 않고 직접 빌드한 것을 넣는다 (scripts/build-ffmpeg-mac.sh)
+    - from: engines/darwin-arm64/ffmpeg
+      to: ffmpeg/ffmpeg
+  # ffmpeg·음성 인식 엔진이 그 Mac의 CPU용이라 Apple 실리콘(arm64)판만 만든다
+  target:
+    - target: dmg
+      arch: [arm64]
+  hardenedRuntime: true
+dmg:
+  artifactName: wecut-${version}-mac.${ext}

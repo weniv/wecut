@@ -1,0 +1,43 @@
+# 웹판 올리기: web 폴더에서  docker compose up -d --build
+# 앞단의 Traefik(traefik-network, websecure, myresolver)이 https로 이어 준다. 주소는 .env의 WECUT_HOST.
+# 프로젝트 이름을 박아 둔다. 없으면 폴더 이름(web)이 되어, 같은 web/ 폴더를 쓰는 다른 프로젝트(wenote·wepdf 웹판)와 섞인다.
+name: wecut
+services:
+  wecut:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    image: wecut-web:latest
+    container_name: wecut
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+    # 정적 파일만 내준다 (영상은 브라우저 안에서만 다룬다). 영상·모델·내보낸 영상을 둘 저장소가 없다
+    mem_limit: 512m
+    networks:
+      - traefik-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-network
+      - traefik.http.routers.wecut.rule=Host(`${WECUT_HOST:-wecut.weniv.co.kr}`)
+      - traefik.http.routers.wecut.entrypoints=websecure
+      - traefik.http.routers.wecut.tls=true
+      - traefik.http.routers.wecut.tls.certresolver=myresolver
+      - traefik.http.services.wecut.loadbalancer.server.port=8080
+      # 옛 이름 wenote video의 주소(wenote-video.weniv.co.kr, 그 전의 wenote-video.wenivops.co.kr)로 오면 같은 경로의 새 주소로 영구 이동(301)한다
+      - traefik.http.routers.wecut-old.rule=Host(`wenote-video.weniv.co.kr`) || Host(`wenote-video.wenivops.co.kr`)
+      - traefik.http.routers.wecut-old.entrypoints=websecure
+      - traefik.http.routers.wecut-old.tls=true
+      - traefik.http.routers.wecut-old.tls.certresolver=myresolver
+      - traefik.http.routers.wecut-old.middlewares=wecut-moved
+      - traefik.http.routers.wecut-old.service=wecut
+      - traefik.http.middlewares.wecut-moved.redirectregex.regex=^https?://[^/]+(.*)
+      - traefik.http.middlewares.wecut-moved.redirectregex.replacement=https://${WECUT_HOST:-wecut.weniv.co.kr}$${1}
+      - traefik.http.middlewares.wecut-moved.redirectregex.permanent=true
+    # Traefik 없이 서버 포트로 바로 열려면 아래를 켠다 (그때는 https가 아니라서 Chrome·Edge의 "그 자리에 저장"이 꺼지고 내려받기로 저장한다)
+    # ports:
+    #   - "8096:8080"
+
+networks:
+  traefik-network:
+    external: true

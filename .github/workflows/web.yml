@@ -1,0 +1,51 @@
+name: web
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "desktop/renderer/**"
+      - "desktop/xlsx/**"
+      - "desktop/pdf/**"
+      - "desktop/hwpx/**"
+      - "desktop/docx/**"
+      - "desktop/video/**"
+      - "scripts/web-*.mjs"
+      - "package*.json"
+      - "vite.web.config.js"
+      - ".github/workflows/web.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - "desktop/**"
+      - "scripts/web-*.mjs"
+      - "package*.json"
+      - "vite.web.config.js"
+      - ".github/workflows/web.yml"
+permissions:
+  contents: read
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browsers:
+    # Safari의 음성·영상 코덱은 macOS의 미디어 프레임워크로 검증한다.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm audit --omit=dev --audit-level=high
+      # 웹 처리·정적 서버·파일 보호 시험. 설치형 배포 시험은 desktop 작업에서 별도로 실행한다.
+      - run: node --test tests/web-*.test.mjs
+      - run: npm run web:build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run web:check
+      - run: node scripts/web-privacy.mjs

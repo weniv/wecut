@@ -1,0 +1,27 @@
+# web/Dockerfile 전용 (빌드 문맥은 저장소 맨 위)
+**/node_modules
+.git
+.github
+dist-desktop
+dist-web
+engines
+release
+scratch
+claude
+tests
+.web-data
+desktop/build/installer-license.txt
+web/.env
+**/*.log
+
+# Keep local validation documents and credentials out of the build context.
+.local-validation
+local-documents
+**/.env
+**/*.tgz
+
+# 서명 인증 정보·토큰 메모 (저장소 밖에 두지만 빌드 문맥에도 넣지 않는다)
+**/azuer인증.txt
+**/*인증*.txt
+**/token.md
+**/token.txt

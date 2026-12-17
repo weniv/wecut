@@ -1,0 +1,21 @@
+.git
+node_modules
+dist-desktop
+dist-web
+release
+scratch
+.local-validation
+local-documents
+.web-data
+engines
+claude
+tests
+**/*.log
+**/.env
+**/*.tgz
+
+# 서명 인증 정보·토큰 메모 (저장소 밖에 두지만 빌드 문맥에도 넣지 않는다)
+**/azuer인증.txt
+**/*인증*.txt
+**/token.md
+**/token.txt
