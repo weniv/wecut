@@ -1,8 +1,9 @@
-// 미리보기와 타임라인 사이 막대: 재생 단추·시간·빨리 보기 표시, 고른 것(구간·클립·자막·캐릭터)에 할 일, 타임라인 확대.
+// 미리보기와 타임라인 사이 막대: 재생 단추·시간·배속, 고른 것(구간·클립·자막·캐릭터)에 할 일, 타임라인 확대.
 import { useEffect, useState } from "react";
 import { formatTime } from "../../video/time.js";
 import { useClockTime } from "../lib/clock.js";
 import { useGesture } from "../lib/gesture.js";
+import { RATES } from "../lib/rates.js";
 import Icon from "./Icon.jsx";
 
 /** dB 숫자 칸: 치는 동안은 그대로 두고 Enter·초점 잃을 때 바꾼다 */
@@ -37,7 +38,7 @@ const GainInput = ({ value, onCommit }) => {
   );
 };
 
-const Inspector = ({ project, laid, selection, clock, total, playing, rate = 1, onNormalSpeed, onToggle, onSeek, onCut, onAudio, onClear, onAddSubtitle, onSilence, onZoom, onFit }) => {
+const Inspector = ({ project, laid, selection, clock, total, playing, rate = 1, onRate, onTurn, onToggle, onSeek, onCut, onAudio, onClear, onAddSubtitle, onSilence, onZoom, onFit }) => {
   const t = useClockTime(clock, 80);
   const gesture = useGesture();
   const clip = selection?.kind === "clip" ? laid.find((item) => item.id === selection.id) : null;
@@ -59,11 +60,20 @@ const Inspector = ({ project, laid, selection, clock, total, playing, rate = 1, 
         <span className="transport-time">
           <strong>{formatTime(t)}</strong> / {formatTime(total)}
         </span>
-        {rate !== 1 && (
-          <button type="button" className="rate-badge" onClick={onNormalSpeed} title="빨리 보기는 미리 보기에만 적용돼요. 내보낸 영상의 빠르기는 그대로예요. 누르면 1배로 (K)">
-            {rate}배 · 미리 보기만
-          </button>
-        )}
+        <label className={`rate-select${rate === 1 ? "" : " is-changed"}`} title="미리 보기 배속 (Shift+< 느리게, Shift+> 빠르게, K 멈추고 1배). 내보낸 영상의 빠르기는 그대로예요.">
+          <select value={rate} aria-label="미리 보기 배속" onChange={(event) => onRate(Number(event.target.value))}>
+            {RATES.map((value) => (
+              <option key={value} value={value}>
+                {value}배
+              </option>
+            ))}
+          </select>
+          {rate !== 1 && <span>미리 보기만</span>}
+        </label>
+        <button type="button" className="button small turn-button" onClick={onTurn} title="화면을 오른쪽으로 90° 돌리기 (옆으로 누운 영상 세우기, 왼쪽으로는 편집 메뉴). 내보낸 영상에도 적용돼요.">
+          <Icon name="arrow-path" size="15px" />
+          돌리기
+        </button>
       </div>
       <div className="selection-tools">
         {range ? (

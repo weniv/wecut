@@ -184,6 +184,18 @@ require(path.join(appDir, "desktop/main/main.cjs"));
     assert.match((await mcp.tool("move_clip", { clip: 1, to: 2 })).text, /2번째 자리로 옮겼어요/);
     assert.match((await mcp.tool("insert_clips", { items: [{ media: "m1", start: 0, end: 0.5 }], at: 0 })).text, /0:00\.00에 넣었어요/);
     assert.equal(await view.executeJavaScript("window.__wnv.project().clips.length"), 5, "옮기고 끼워 넣은 뒤 클립 5개");
+    // 화면 돌리기: 단추는 원본을 세우고(미리 보기도 돌아간다), AI가 거꾸로 돌리면 처음 그대로
+    const shape = () => view.executeJavaScript("(() => { const o = window.__wnv.project().output; return [o.width > o.height, document.querySelector('.stage-video').style.transform]; })()");
+    const overlaysBefore = await view.executeJavaScript("JSON.stringify(window.__wnv.project().overlays)");
+    await view.executeJavaScript("document.querySelector('.turn-button').click()");
+    await waitFor(async () => { const [wide, transform] = await shape(); return (!wide && transform.includes("rotate(90deg)")) || null; }, "단추로 세로로 세우기", 3000);
+    if (shots) await new Promise((resolve) => setTimeout(resolve, 700));
+    await shoot("3-turned");
+    assert.match((await mcp.tool("undo", { steps: 1 })).text, /1번 되돌렸어요/);
+    await waitFor(async () => { const [wide, transform] = await shape(); return (wide && !transform) || null; }, "되돌리면 다시 가로", 3000);
+    assert.equal(await view.executeJavaScript("JSON.stringify(window.__wnv.project().overlays)"), overlaysBefore);
+    assert.match((await mcp.tool("rotate_video", { degrees: 180 })).text, /180° 돌렸어요/);
+    await mcp.tool("undo", { steps: 1 });
     // 사람의 복사·붙여넣기: 클립을 눌러 고르고, 메뉴의 복사·붙여넣기(Electron 역할 = webContents.copy/paste)로 재생 위치에 붙인다
     const clipBox = await view.executeJavaScript("(() => { const r = document.querySelectorAll('.tl-clip')[1].getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + 40) }; })()");
     view.sendInputEvent({ type: "mouseDown", x: clipBox.x, y: clipBox.y, button: "left", clickCount: 1 });
@@ -213,7 +225,12 @@ require(path.join(appDir, "desktop/main/main.cjs"));
     await waitFor(async () => (await view.executeJavaScript("window.__wnv.project().subtitleStyle.size")) === sizeBefore || null, "실행 취소 한 번에 끌기 전으로", 3000);
     key("L");
     key("L");
-    await waitFor(async () => (await view.executeJavaScript("document.querySelector('.rate-badge')?.textContent || ''")).includes("1.5배") || null, "L 두 번 = 1.5배 빨리 보기 표시", 3000);
+    await waitFor(async () => (await view.executeJavaScript("document.querySelector('.rate-select select')?.value")) === "1.5" || null, "L 두 번 = 1.5배 빨리 보기 표시", 3000);
+    // 배속 고르기: 3배로 고르면 <video>도 3배, 멈췄다 다시 재생해도 그대로
+    await view.executeJavaScript("(() => { const el = document.querySelector('.rate-select select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, '3'); el.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await waitFor(async () => (await view.executeJavaScript("window.__wnv.player().video.playbackRate === 3")) || null, "배속 3배", 3000);
+    await view.executeJavaScript("window.__wnv.player().pause(); window.__wnv.player().seek(0); window.__wnv.player().play()");
+    await waitFor(async () => (await view.executeJavaScript("window.__wnv.player().playing && window.__wnv.player().video.playbackRate === 3")) || null, "다시 재생해도 3배", 3000);
     key("K");
     await waitFor(async () => (await view.executeJavaScript("!window.__wnv.player().playing && window.__wnv.player().rate === 1")) || null, "K = 멈추고 1배", 3000);
 

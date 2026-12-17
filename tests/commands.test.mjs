@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runCommand, isEditCommand, READ_COMMANDS, EDIT_COMMANDS, sourceCutNote } from "../desktop/video/commands.js";
 import { layout, moveClip, pieceNear, setAudio, splitAt, totalDuration, visiblePieces } from "../desktop/video/timeline.js";
-import { addMedia } from "../desktop/video/project.js";
+import { addMedia, parseProject, serializeProject, turnedSize, turnOf } from "../desktop/video/project.js";
 import { BUILTIN_CHARACTERS } from "../desktop/characters/catalog.js";
 import { project60, sampleLevels, sampleProject, sampleTranscript, videoInfo } from "./helpers.mjs";
 
@@ -359,4 +359,54 @@ test("함께 바뀌는 자리 알리기: 고치기·캐릭터 지우기·대본�
   const cut = runCommand({ ...plain(p), transcripts: { m1: transcript } }, "cut", { words: [{ segment: 0, text: "음" }] });
   assert.match(cut.text, /다른 자리에서도 함께 잘랐어요 \(모두 2곳/);
   assert.equal(sourceCutNote(single, [{ media: "m1", ranges: [{ start: 5.5, end: 6 }] }]), null);
+});
+
+test("화면 돌리기: 첫 영상을 90° 돌리면 결과 화면도 세로, 네 번이면 처음으로, 저장했다 열어도 남는다", () => {
+  let { result, next } = apply(state(), "rotate_video", {});
+  assert.match(result.text, /시계 방향으로 90° 돌렸어요\. 결과 화면은 720×1280\(세로\)/);
+  assert.equal(next.project.media[0].turn, 90);
+  assert.deepEqual(next.project.output, { width: 720, height: 1280, fps: 30 });
+  assert.deepEqual(turnedSize(next.project.media[0]), { width: 720, height: 1280 });
+  assert.match(runCommand(next, "read_project", {}).text, /1280×720 → 시계 방향 90° 돌려 720×1280/);
+  const opened = parseProject(serializeProject(next.project)).project;
+  assert.equal(opened.media[0].turn, 90);
+  assert.deepEqual(opened.output, next.project.output);
+  ({ result, next } = apply(next, "rotate_video", { degrees: 180 }));
+  assert.equal(next.project.media[0].turn, 270);
+  assert.equal(next.project.output.height, 1280, "180°는 가로·세로가 그대로");
+  ({ next } = apply(next, "rotate_video", { degrees: 90 }));
+  assert.deepEqual(next.project, sampleProject(), "한 바퀴면 처음 그대로 (turn도 남기지 않는다)");
+  for (const degrees of [0, 45, 360, "옆으로"]) assert.throws(() => runCommand(state(), "rotate_video", { degrees }), /degrees/);
+  assert.equal(turnOf({ turn: -90 }), 270);
+  assert.equal(turnOf({ turn: "이상한 값" }), 0);
+});
+
+test("화면 돌리기: 영상이 여럿이면 clip의 원본만 돌리고, 결과 화면은 첫 영상을 따른다", () => {
+  const two = addMedia(sampleProject(), videoInfo({ path: "C:\\영상\\휴대폰.mp4", name: "휴대폰.mp4", duration: 10 })).project;
+  const second = runCommand(state(two), "rotate_video", { clip: 2, degrees: -90 });
+  assert.match(second.text, /'휴대폰\.mp4'을\(를\) 반시계 방향으로 90° 돌렸어요.*1280×720 그대로/);
+  assert.deepEqual(second.project.media.map(turnOf), [0, 270]);
+  assert.deepEqual(second.project.output, two.output);
+  const all = runCommand(state(two), "rotate_video", {});
+  assert.deepEqual(all.project.media.map(turnOf), [90, 90]);
+  assert.equal(all.project.output.height, 1280);
+  // 나눈 클립은 같은 원본이라 함께 선다
+  const split = runCommand(state(splitAt(sampleProject(), 10)), "rotate_video", { clip: 2 });
+  assert.equal(split.project.output.width, 720);
+  assert.equal(split.marks.length, 2);
+});
+
+test("화면 돌리기: 넣어 둔 캐릭터·글자는 점 크기를 지키고 새 화면 밖으로 나가지 않는다", () => {
+  let current = state();
+  current = apply(current, "add_character", { character: "라이캣", start: 0, duration: 3 }).next;
+  current = apply(current, "add_text", { text: "아주 긴 제목 글자를 위에 놓아 둡니다", start: 0, end: 3, position: "top" }).next;
+  const before = current.project.overlays;
+  const after = apply(current, "rotate_video", {}).next.project;
+  const [character, text] = after.overlays;
+  assert.ok(Math.abs(character.size * 1280 - before[0].size * 720) < 1, "캐릭터 높이(점)는 그대로");
+  assert.ok(Math.abs((1 - character.y) * 1280 - (1 - before[0].y) * 720) < 2, "아래 가장자리에서 떨어진 만큼도 그대로");
+  const { width, height } = BUILTIN_CHARACTERS.find((item) => item.id === character.character);
+  const half = (character.size * 1280 * (width / height)) / 720 / 2;
+  assert.ok(character.x + half <= 1.002 && character.x - half >= -0.002, "캐릭터가 화면 안");
+  assert.ok(text.size * 1280 <= before[1].size * 720 + 1 && text.x === 0.5);
 });

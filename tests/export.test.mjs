@@ -7,6 +7,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { buildExportPlan, groupRuns, subtitleConcat } from "../desktop/video/exportPlan.js";
+import { runCommand } from "../desktop/video/commands.js";
 import { addMedia, createProject, parseProject, serializeProject } from "../desktop/video/project.js";
 import { cutOutputRanges, moveClip, setAudio, splitAt } from "../desktop/video/timeline.js";
 import { project60, videoInfo } from "./helpers.mjs";
@@ -231,4 +232,40 @@ test("ffmpeg로 실제로 만들기: 클립 순서를 바꾸고 복제해 넣은
     assert.ok(Math.abs(frame - want) < 9, `${at}초: 밝기 ${frame}, 원본 ${expected(at).toFixed(2)}초면 ${want.toFixed(0)}`);
   }
   assert.equal(brightness.length, plan.frames, "계획한 장면 수만큼");
+});
+
+test("ffmpeg로 실제로 만들기: 돌린 영상은 그 방향으로 서서 나오고, AI가 보는 장면도 같은 방향이다", async (t) => {
+  try {
+    media.ffmpegPath();
+  } catch {
+    t.skip("ffmpeg 없음");
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wnv-turn-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // 왼쪽 위 구석만 흰 가로 영상: 시계 방향 90°면 오른쪽 위, 180°면 오른쪽 아래, 반시계 90°면 왼쪽 아래로 간다
+  const source = path.join(dir, "누운 영상.mp4");
+  const made = await media.run(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30,drawbox=x=0:y=0:w=iw/2:h=ih/2:color=white:t=fill", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", source]);
+  assert.equal(made.code, 0, made.stderr);
+  const plain = createProject(await media.probe(source));
+  const corners = async (args) => [...(await media.run(["-v", "error", ...args, "-frames:v", "1", "-vf", "scale=2:2:flags=area,format=gray", "-f", "rawvideo", "-"])).stdout].map((value) => value > 128);
+  for (const [degrees, want, size] of [
+    [90, [false, true, false, false], [180, 320]],
+    [180, [false, false, false, true], [320, 180]],
+    [-90, [false, false, true, false], [180, 320]],
+  ]) {
+    const { project } = runCommand({ project: plain }, "rotate_video", { degrees });
+    const output = path.join(dir, `결과${degrees}.mp4`);
+    const plan = buildExportPlan({ project, output });
+    const filterFile = path.join(dir, "filter.txt");
+    fs.writeFileSync(filterFile, plan.filter);
+    const result = await media.run(plan.args.map((arg) => (arg === "%FILTER%" ? filterFile : arg)).filter((arg) => !["-progress", "pipe:1"].includes(arg)));
+    assert.equal(result.code, 0, result.stderr);
+    const info = await media.probe(output);
+    assert.deepEqual([info.width, info.height, info.rotation], [...size, 0], `${degrees}° 크기`);
+    assert.deepEqual(await corners(["-i", output]), want, `${degrees}° 내보낸 방향`);
+    const still = path.join(dir, `장면${degrees}.jpg`);
+    fs.writeFileSync(still, await media.frame(source, 0.3, 160, null, project.media[0].turn));
+    assert.deepEqual(await corners(["-i", still]), want, `${degrees}° 장면 방향`);
+  }
 });

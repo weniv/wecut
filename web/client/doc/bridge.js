@@ -394,7 +394,7 @@ window.wnv = {
         return null;
       }
     },
-    frame: ({ path, time, width }) => media.frame(path, time, width),
+    frame: ({ path, time, width, turn }) => media.frame(path, time, width, turn),
     /** 브라우저가 재생하지 못하는 영상: 웹판은 사본을 만들지 않는다 (PC 설치형에서 돼요) */
     proxy: async (info) => {
       const playable = await media.playable(info.path).catch(() => ({ video: false }));

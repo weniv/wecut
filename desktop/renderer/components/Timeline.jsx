@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { snapTo, visiblePieces } from "../../video/timeline.js";
 import { LEVEL_RATE } from "../../video/levels.js";
+import { turnOf } from "../../video/project.js";
 import { formatTime } from "../../video/time.js";
 
 const LABEL_WIDTH = 76;
@@ -28,6 +29,21 @@ const thumbImage = (url) => {
     thumbCache.set(url, image);
   }
   return image;
+};
+
+/** 돌린 원본의 장면 그림: 돌려서 칸을 채운다 (넘치는 곳은 잘라 낸다, 비율은 지킨다) */
+const drawTurned = (ctx, image, turn, x, y, w, h) => {
+  const sideways = turn % 180 === 90;
+  const scale = Math.max(w / (sideways ? image.naturalHeight : image.naturalWidth), h / (sideways ? image.naturalWidth : image.naturalHeight));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate((turn * Math.PI) / 180);
+  ctx.scale(scale, scale);
+  ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+  ctx.restore();
 };
 
 const tickStep = (pxPerSec) => {
@@ -133,6 +149,7 @@ const Timeline = ({ project, laid, total, clock, levels, thumbs, characters, sel
       ctx.fillRect(left, 0, right - left, VIDEO_H);
       // 장면 그림
       const info = thumbs[clip.media];
+      const turn = turnOf(project.media.find((item) => item.id === clip.media));
       if (info?.count) {
         const slot = thumbH * (16 / 9);
         const start = Math.max(left, 0);
@@ -141,7 +158,10 @@ const Timeline = ({ project, laid, total, clock, levels, thumbs, characters, sel
           const index = Math.min(info.count, Math.max(1, Math.floor(src / info.interval) + 1));
           // 웹판은 브라우저 안에서 만든 그림 주소(blob:)를 바로 준다
           const image = thumbImage(info.urls ? info.urls[index - 1] : `${info.base || `wnvmedia://thumb/${info.key}/`}${String(index).padStart(5, "0")}.jpg`);
-          if (image.complete && image.naturalWidth) ctx.drawImage(image, px, 0, slot, thumbH);
+          if (image.complete && image.naturalWidth) {
+            if (turn) drawTurned(ctx, image, turn, px, 0, slot, thumbH);
+            else ctx.drawImage(image, px, 0, slot, thumbH);
+          }
           else image.onload = () => requestAnimationFrame(() => drawRef.current());
         }
       }
@@ -166,7 +186,7 @@ const Timeline = ({ project, laid, total, clock, levels, thumbs, characters, sel
       }
       ctx.restore();
     }
-  }, [view, pps, laid, thumbs, levels]);
+  }, [view, pps, laid, thumbs, levels, project.media]);
   const drawRef = useRef(drawVideoRow);
   drawRef.current = drawVideoRow;
   useEffect(() => {

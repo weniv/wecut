@@ -347,7 +347,15 @@ try {
         await second.waitForFunction(() => Object.values(window.__wnv.levels())[0]?.length > 0, null, { timeout: 60000 });
         assert.deepEqual((await second.evaluate(() => window.__wnv.project())).output, { width: 180, height: 320, fps: 30 });
         const rotated = await exportVia(second, "portrait", { reference: portrait });
-        summary.push({ browser: name, export: main, portrait: rotated });
+        // 화면 돌리기: 회전 정보가 있는 영상을 90° 더 돌리면 ffmpeg로 그만큼 돌린 것과 같은 방향의 가로 영상이 된다
+        const turnedReference = path.join(work, `${name}-turned-reference.mp4`);
+        const made = await media.run(["-v", "error", "-y", "-i", portrait, "-vf", "transpose=clock", "-an", turnedReference]);
+        assert.equal(made.code, 0, made.stderr);
+        const turn = await second.evaluate(() => window.__wnvRun("rotate_video", {}));
+        assert.ok(!turn.error, turn.error);
+        assert.deepEqual((await second.evaluate(() => window.__wnv.project())).output, { width: 320, height: 180, fps: 30 });
+        const turned = await exportVia(second, "turned", { reference: turnedReference });
+        summary.push({ browser: name, export: main, portrait: rotated, turned });
       } else {
         // 웹코덱이 없는 브라우저: 편집은 되고, 내보내기는 안내
         await run("cut", { ranges: [{ start: 1, end: 2 }] });

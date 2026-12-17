@@ -296,12 +296,15 @@ const thumbnails = (info, cacheDir) => {
   return job;
 };
 
-/** 장면 하나 (JPEG). width 픽셀 너비로 줄인다 */
+/** 원본을 시계 방향으로 돌리는 필터 (video/exportPlan.js의 TURN_FILTERS와 같다) */
+const TURN_FILTERS = { 90: "transpose=clock,", 180: "hflip,vflip,", 270: "transpose=cclock," };
+
 /**
- * 장면 하나 (JPEG)
- * @param {{ x: number, y: number, w: number, h: number }} [crop] 화면 비율 0~1로 이 부분만 크게 (작은 글자 읽기)
+ * 장면 하나 (JPEG). width는 돌린 뒤의 너비
+ * @param {{ x: number, y: number, w: number, h: number }} [crop] 화면 비율 0~1로 이 부분만 크게 (작은 글자 읽기, 돌린 뒤의 화면 기준)
+ * @param {number} [turn] 시계 방향으로 돌릴 각도 (0·90·180·270)
  */
-const frame = async (filePath, time, width = 960, crop = null) => {
+const frame = async (filePath, time, width = 960, crop = null, turn = 0) => {
   const part = crop ? `crop=trunc(iw*${crop.w.toFixed(4)}/2)*2:trunc(ih*${crop.h.toFixed(4)}/2)*2:trunc(iw*${crop.x.toFixed(4)}):trunc(ih*${crop.y.toFixed(4)}),` : "";
   const { code, stdout, stderr } = await run([
     "-v",
@@ -313,7 +316,7 @@ const frame = async (filePath, time, width = 960, crop = null) => {
     "-frames:v",
     "1",
     "-vf",
-    `${part}scale=${Math.round(width / 2) * 2}:-2`,
+    `${TURN_FILTERS[turn] || ""}${part}scale=${Math.round(width / 2) * 2}:-2`,
     "-f",
     "image2pipe",
     "-c:v",

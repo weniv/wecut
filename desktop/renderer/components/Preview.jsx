@@ -2,6 +2,7 @@
 // 캐릭터·글자는 눌러서 고르고, 끌어서 옮기고, 오른쪽 아래 손잡이로 크기를 바꾼다. 빈 곳을 누르면 재생·멈춤.
 // 자막을 누르면 그 자막을 고르고, 두 번 누르면 자막 패널에서 고친다. 오른쪽 클릭은 고른 것에 할 일 메뉴.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { turnOf } from "../../video/project.js";
 import { visibleCues } from "../../video/subtitles.js";
 import { Player } from "../lib/player.js";
 import { boxOf, subtitleBox } from "../lib/draw.js";
@@ -16,6 +17,7 @@ const Preview = ({ project, laid, clock, characters, selected, onSelectOverlay, 
   const canvasRef = useRef(null);
   const [stage, setStage] = useState({ width: 640, height: 360 });
   const [playing, setPlaying] = useState(false);
+  const [mediaId, setMediaId] = useState(null); // 지금 <video>에 걸린 원본
   const dragRef = useRef(null);
   const [draft, setDraft] = useState(null);
   const { width: W, height: H } = project.output;
@@ -47,6 +49,7 @@ const Preview = ({ project, laid, clock, characters, selected, onSelectOverlay, 
       },
       onMediaError,
       onRate: (rate) => onRate?.(rate),
+      onMedia: setMediaId,
     });
     onPlayer(player);
     return () => {
@@ -200,11 +203,18 @@ const Preview = ({ project, laid, clock, characters, selected, onSelectOverlay, 
     }
   };
 
+  // 돌린 원본: <video>를 돌리고, 옆으로 세운 것은 너비·높이를 바꿔 무대 안에 맞춘다 (object-fit이 돌리기 전 비율로 맞춘다)
+  const turn = turnOf(project.media.find((item) => item.id === mediaId));
+  const sideways = turn % 180 === 90;
+  const videoStyle = turn
+    ? { inset: "auto", left: "50%", top: "50%", width: sideways ? stage.height : stage.width, height: sideways ? stage.width : stage.height, transform: `translate(-50%, -50%) rotate(${turn}deg)` }
+    : undefined;
+
   return (
     <div className="preview">
       <div className="preview-wrap" ref={wrapRef}>
         <div className="stage" style={{ width: stage.width, height: stage.height }}>
-          <video ref={videoRef} className="stage-video" playsInline />
+          <video ref={videoRef} className="stage-video" style={videoStyle} playsInline />
           <canvas ref={canvasRef} className="stage-canvas" style={{ width: stage.width, height: stage.height }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onDoubleClick={onDoubleClick} onContextMenu={onMenu} />
           {!playing && (
             <button type="button" className="stage-play" onClick={() => onToggle?.()} aria-label="재생 (Space)" title="재생 (Space)">

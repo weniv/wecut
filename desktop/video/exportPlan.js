@@ -5,6 +5,7 @@
 // 그래서 컷이 수백 개여도 소리와 화면이 어긋나지 않는다. 음량은 장면 번호로 정한 배율이다(volume, eval=frame).
 // 자막은 앱 화면이 그린 PNG를 시간표(ffconcat)로 이어 한 겹으로 얹고, 캐릭터·글자는 그림마다 한 겹씩 얹는다.
 import { ffmpegDyExpr, fadeTimes } from "./overlays.js";
+import { turnOf } from "./project.js";
 import { EPS } from "./time.js";
 
 export class ExportError extends Error {}
@@ -60,6 +61,9 @@ export const ENCODERS = {
   h264_videotoolbox: (quality) => ["-c:v", "h264_videotoolbox", "-q:v", String({ high: 70, normal: 58, small: 45 }[quality] ?? 58), "-pix_fmt", "yuv420p"],
 };
 
+/** 원본을 시계 방향으로 돌리는 ffmpeg 필터 (뒤에 쉼표까지). desktop/main/media.cjs의 TURN_FILTERS와 같다 */
+const TURN_FILTERS = { 90: "transpose=clock,", 180: "hflip,vflip,", 270: "transpose=cclock," };
+
 /**
  * @param {{
  *   project: object,
@@ -95,7 +99,7 @@ export const buildExportPlan = ({ project, output, subtitleTrack = null, overlay
     frames += count;
     const pick = segments.map((segment) => `between(n\\,${segment.a}\\,${segment.b - 1})`).join("+");
     graph.push(
-      `[${k}:v]fps=${fps}:start_time=0,select='${pick}',setpts=N/${fps}/TB,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v${k}]`
+      `[${k}:v]fps=${fps}:start_time=0,select='${pick}',setpts=N/${fps}/TB,${TURN_FILTERS[turnOf(media)] || ""}scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v${k}]`
     );
     if (media.hasAudio) {
       const needsGain = segments.some((segment) => Math.abs(segment.gain - 1) > 1e-6);

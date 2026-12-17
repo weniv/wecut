@@ -7,8 +7,8 @@
 // 시간은 모두 "편집된 결과 영상" 기준 초(또는 분:초)다.
 import { autoThreshold, findSilences, loudness, voicedRatio } from "./levels.js";
 import { findSceneChanges, findStills, meanBrightness, movingRatio, pictureEnd, STILL_RATIO } from "./motion.js";
-import { ANIMATIONS, DEFAULT_CHARACTER, DEFAULT_TEXT, POSITIONS, positionName, positionOf } from "./overlays.js";
-import { mediaById } from "./project.js";
+import { ANIMATIONS, DEFAULT_CHARACTER, DEFAULT_TEXT, POSITIONS, positionName, positionOf, refitOverlay } from "./overlays.js";
+import { mediaById, turnedSize, turnOf } from "./project.js";
 import { SUBTITLE_PRESETS, addCues, cuesFromOutput, cuesFromTranscript, normalizeStyle, visibleCues, subtitlesFromTranscript, describeCleaning, replaceInCues, splitCue, mergeCues, textSplitIndex } from "./subtitles.js";
 import { formatTime, parseTime, r3, TimeError } from "./time.js";
 import {
@@ -94,6 +94,9 @@ const rangeArgs = (project, args) => {
   if (to <= from) fail(`범위가 비었어요 (${t(from)}–${t(to)}). 영상 길이는 ${t(total)}예요.`);
   return { from, to, total };
 };
+
+/** 글자 상자의 너비/높이 어림 (글꼴을 재지 않고) */
+const textAspect = (text) => Math.max(1, Math.min(14, String(text ?? "").length * 0.62 + 0.8));
 
 const mediaLabel = (project, id) => mediaById(project, id)?.name || id;
 
@@ -231,7 +234,7 @@ const readProject = (state) => {
     "원본 영상:",
     ...project.media.map(
       (item) =>
-        `- ${item.id} ${item.name} (${t(item.duration)}, ${item.width}×${item.height}, ${item.hasAudio ? "소리 있음" : "소리 없음"}) 대본: ${
+        `- ${item.id} ${item.name} (${t(item.duration)}, ${item.width}×${item.height}${turnOf(item) ? ` → 시계 방향 ${turnOf(item)}° 돌려 ${turnedSize(item).width}×${turnedSize(item).height}` : ""}, ${item.hasAudio ? "소리 있음" : "소리 없음"}) 대본: ${
           state.transcripts?.[item.id] ? `있음 (문장 ${state.transcripts[item.id].segments.length}개)` : "없음"
         }`
     ),
@@ -731,6 +734,43 @@ const setLoudness = (state, args) => {
   };
 };
 
+const TURN_WORDS = { 90: "시계 방향으로 90°", 180: "180°", 270: "반시계 방향으로 90°" };
+
+/**
+ * 화면 돌리기: 옆으로 누워 찍힌 영상을 세운다. 클립이 아니라 원본에 적는다 — 나눈 클립이 모두 같은 파일이라 함께 서야 하고,
+ * 자막·대본 시간과도 상관없다. 결과 화면의 가로·세로는 첫 영상을 따르므로(outputFor) 그 영상을 90° 돌리면 화면도 바뀐다.
+ * degrees: 시계 방향 각도(90 기본, -90, 180). clip(번호)을 주면 그 클립의 원본만, 없으면 모든 원본.
+ */
+const rotateVideo = (state, args) => {
+  const { project } = state;
+  const degrees = args.degrees === undefined || args.degrees === null || args.degrees === "" ? 90 : Number(args.degrees);
+  if (!Number.isFinite(degrees) || degrees % 90 || degrees % 360 === 0) fail("degrees는 시계 방향 각도 90, 180, -90(반시계 방향) 중 하나예요.");
+  const by = ((degrees % 360) + 360) % 360;
+  const one = args.clip !== undefined && args.clip !== null && args.clip !== "" ? clipArg(project, args.clip).media : null;
+  const used = new Set(project.clips.map((clip) => clip.media));
+  const media = project.media.map((item) => {
+    if (one ? item.id !== one : !used.has(item.id)) return item;
+    const { turn: _before, ...rest } = item;
+    const turn = (turnOf(item) + by) % 360;
+    return turn ? { ...rest, turn } : rest;
+  });
+  const lead = project.media.find((item) => used.has(item.id)).id;
+  const { width, height, fps } = project.output;
+  const swap = by % 180 === 90 && (!one || one === lead) && width !== height;
+  const output = swap ? { width: height, height: width, fps } : project.output;
+  const characters = new Map((state.characters || []).map((item) => [item.id, item]));
+  const aspectOf = (item) => {
+    const character = item.kind === "character" ? characters.get(item.character) : null;
+    return character ? character.width / character.height : item.kind === "text" ? textAspect(item.text) : 1;
+  };
+  const overlays = swap ? project.overlays.map((item) => refitOverlay(item, project.output, output, aspectOf(item))) : project.overlays;
+  const what = one ? `'${mediaLabel(project, one)}'` : used.size > 1 ? `영상 ${used.size}개` : "영상";
+  const size = swap ? ` 결과 화면은 ${output.width}×${output.height}(${output.width > output.height ? "가로" : "세로"})예요.` : by % 180 === 90 ? ` 결과 화면은 ${output.width}×${output.height} 그대로예요 (남는 곳은 검게).` : "";
+  const laid = layout(project);
+  const marks = laid.filter((clip) => !one || clip.media === one).map(({ start, end }) => ({ start, end }));
+  return { project: { ...project, media, output, overlays }, text: `${what}을(를) ${TURN_WORDS[by]} 돌렸어요.${size}`, marks, label: "화면 돌리기" };
+};
+
 /** 클립 순서 바꾸기: clip(번호)을 to(새 번호) 자리로. 자막·캐릭터는 원본에 붙어 있어 클립과 함께 옮겨진다 */
 const moveClipCommand = (state, args) => {
   const { project } = state;
@@ -1068,7 +1108,7 @@ const updateOverlay = (state, args) => {
   }
   if (item.kind === "character" && args.character !== undefined) item.character = findCharacter(state.characters || [], args.character).id;
   const character = item.kind === "character" ? (state.characters || []).find((entry) => entry.id === item.character) : null;
-  const aspect = character ? character.width / character.height : Math.max(1, Math.min(14, String(args.text ?? item.text).length * 0.62 + 0.8));
+  const aspect = character ? character.width / character.height : textAspect(args.text ?? item.text);
   item = { ...item, ...placement(args, item.kind === "character" ? DEFAULT_CHARACTER : DEFAULT_TEXT, aspect, frameAspect, item) };
   if (args.animation !== undefined) item.anim = animArg(args.animation, item.anim);
   if (args.flip !== undefined) item.flip = !!args.flip;
@@ -1167,6 +1207,7 @@ export const EDIT_COMMANDS = {
   remove_stills: (state, args) => findStillsCommand(state, args, { apply: true }),
   set_volume: setVolume,
   set_loudness: setLoudness,
+  rotate_video: rotateVideo,
   move_clip: moveClipCommand,
   insert_clips: insertClipsCommand,
   make_subtitles: makeSubtitles,
@@ -1251,6 +1292,7 @@ export const COMMAND_LABELS = {
   remove_stills: "멈춘 화면 자르기",
   set_volume: "음량 바꾸기",
   set_loudness: "소리 고르게",
+  rotate_video: "화면 돌리기",
   move_clip: "클립 옮기기",
   insert_clips: "클립 넣기",
   make_subtitles: "자막 만들기",

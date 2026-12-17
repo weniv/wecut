@@ -179,10 +179,10 @@ export const createMediaRegistry = () => {
         return job;
       });
     },
-    async frame(path, time, width) {
+    async frame(path, time, width, turn = 0) {
       const entry = need(path);
       if (!browserSupport().decode) throw new LocalMediaError(UNSUPPORTED_BROWSER, { code: "UNSUPPORTED" });
-      return grabFrame(entry.source, entry.info, time, width);
+      return grabFrame(entry.source, entry.info, time, width, turn);
     },
     /** 이 브라우저가 이 영상을 풀 수 있는가 (HEVC 등) */
     async playable(path) {

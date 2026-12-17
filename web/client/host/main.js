@@ -534,6 +534,8 @@ const template = () => [
       { label: "구간 끝을 재생 위치로", hint: "O", onClick: send("mark:out") },
       { label: "고른 클립 앞으로 옮기기", hint: `${MOD}+Shift+←`, onClick: send("clip:earlier") },
       { label: "고른 클립 뒤로 옮기기", hint: `${MOD}+Shift+→`, onClick: send("clip:later") },
+      { label: "화면을 오른쪽으로 90° 돌리기", onClick: send("clip:turnRight") },
+      { label: "화면을 왼쪽으로 90° 돌리기", onClick: send("clip:turnLeft") },
       { separator: true },
       { label: "무음·멈춘 화면 자르기…", onClick: send("edit:silence") },
       { label: "고른 것 풀기", hint: "Esc", onClick: send("edit:deselect") },
@@ -576,6 +578,8 @@ const template = () => [
     items: () => [
       { label: "재생 / 멈춤", hint: "Space", onClick: send("player:toggle") },
       { label: "재생·빨리 보기 (1.5배·2배, 미리 보기만)", hint: "L", onClick: send("player:faster") },
+      { label: "배속 빠르게 (4배까지, 미리 보기만)", hint: "Shift+>", onClick: send("player:rateUp") },
+      { label: "배속 느리게 (0.5배까지, 미리 보기만)", hint: "Shift+<", onClick: send("player:rateDown") },
       { label: "멈추고 1배로", hint: "K", onClick: send("player:stop") },
       { label: "1초 뒤로", hint: "J", onClick: send("player:rewind") },
       { separator: true },

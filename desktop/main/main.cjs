@@ -1555,10 +1555,10 @@ ipcMain.handle("media:thumbs", async (_event, info) => {
   }
 });
 
-ipcMain.handle("media:frame", async (_event, { path: filePath, time, width, crop }) => {
+ipcMain.handle("media:frame", async (_event, { path: filePath, time, width, crop, turn }) => {
   if (!allowedMedia.has(mediaKeyOf(filePath))) throw new Error("열지 않은 영상이에요.");
   const box = crop && ["x", "y", "w", "h"].every((key) => Number.isFinite(crop[key])) ? crop : null;
-  const bytes = await media.frame(filePath, time, width, box);
+  const bytes = await media.frame(filePath, time, width, box, turn);
   return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 });
 

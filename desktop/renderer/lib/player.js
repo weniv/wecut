@@ -1,6 +1,7 @@
 // 미리보기 재생: <video> 하나로 원본을 틀면서, 클립 끝에 닿으면 다음 클립 자리로 건너뛴다(잘린 곳을 건너뛴다).
 // 클립의 음량(gain dB, 소리 끔)은 WebAudio 배율로 바로 들린다. 시간은 결과 영상(출력) 기준이다.
 import { layout, locate, totalDuration } from "../../video/timeline.js";
+import { stepRate } from "./rates.js";
 
 const toBase64Url = (text) => {
   const bytes = new TextEncoder().encode(text);
@@ -27,7 +28,7 @@ const once = (target, events, timeout = 8000) =>
 export class Player {
   /**
    * @param {HTMLVideoElement} video
-   * @param {{ onTime: (t: number) => void, onPlaying: (playing: boolean) => void, onMediaError: (mediaId: string) => void }} handlers
+   * @param {{ onTime: (t: number) => void, onPlaying: (playing: boolean) => void, onMediaError: (mediaId: string) => void, onMedia?: (mediaId: string) => void }} handlers
    */
   constructor(video, handlers) {
     this.video = video;
@@ -43,7 +44,7 @@ export class Player {
     this.audio = null;
     this.gainNode = null;
     this.frame = 0;
-    // 미리 보기 빠르기 (L로 1.5배·2배). 내보내기에는 쓰지 않는다
+    // 미리 보기 빠르기 (배속 고르기, L, Shift+< >). 내보내기에는 쓰지 않는다
     this.rate = 1;
     video.crossOrigin = "anonymous";
     video.preload = "auto";
@@ -112,6 +113,7 @@ export class Player {
   async load(mediaId) {
     if (this.mediaId === mediaId && this.video.src) return;
     this.mediaId = mediaId;
+    this.handlers.onMedia?.(mediaId);
     const path = this.mediaPath(mediaId);
     if (!path) return;
     this.video.src = mediaUrl(path, this.versions[mediaId] || 0);
@@ -186,6 +188,11 @@ export class Player {
     this.rate = Math.max(0.25, Math.min(4, Number(rate) || 1));
     this.applyRate();
     this.handlers.onRate?.(this.rate);
+  }
+
+  /** 배속 목록에서 한 단계 느리게(-1)·빠르게(1) */
+  stepRate(direction) {
+    this.setRate(stepRate(this.rate, direction));
   }
 
   toggle() {

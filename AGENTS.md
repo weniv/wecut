@@ -22,7 +22,7 @@
 
 - **두 문이 만나는 자리**: AI 부탁은 메인(`aiBridge.cjs`)을 거쳐 편집 화면의 `aiHandler`가 `runCommand`로 실행하고, 손 조작은 `runEdit`가 같은 `runCommand`를 부른다. 둘 다 `commit`으로 같은 실행 취소 기록에 쌓인다. 막대·색 고르기는 `lib/gesture.js`의 merge 열쇠로 한 단계가 된다. 웹판에서는 `window.__wnvRun(command, args)`가 AI 길을 흉내 낸다(점검용).
 - **데스크톱과 웹이 화면을 나눠 쓴다**: `desktop/renderer`가 두 판의 화면이고, 차이는 `window.wnv` 통로(데스크톱 `preload.cjs` ↔ 웹 `web/client/doc/bridge.js`)와 메뉴(데스크톱 `main/menu.cjs` ↔ 웹 `web/client/host/main.js`)에만 있다. 통로에 기능을 더하면 두 곳 다, 메뉴 항목도 두 곳 다 고친다.
-- **내보내기는 둘이다**: 데스크톱은 ffmpeg(`video/exportPlan.js`, `main/exporter.cjs`), 웹은 브라우저 안 WebCodecs(`web/client/local/exporter.js`). 내보내기에 영향이 가는 것(새 효과·속도 등)은 두 경로 모두 만들고 `npm test`와 `web:privacy`로 확인한다. 그래서 속도·crop·배경 음악·소리 서서히는 아직 없다.
+- **내보내기는 둘이다**: 데스크톱은 ffmpeg(`video/exportPlan.js`, `main/exporter.cjs`), 웹은 브라우저 안 WebCodecs(`web/client/local/exporter.js`). 내보내기에 영향이 가는 것(새 효과·속도 등)은 두 경로 모두 만들고 `npm test`와 `web:privacy`로 확인한다. 화면 돌리기는 원본(media)의 `turn` 하나를 미리보기·타임라인 그림·`media.frame`·두 내보내기가 모두 `turnOf`로 읽는다. 속도·crop·배경 음악·소리 서서히는 아직 없다.
 - **가족 공통 파일은 여기서 고치지 않는다**: `desktop/main/claudeCode.cjs`·`terminal.cjs`·`aiConfig.cjs`·`codex.cjs`·`codexConnection.cjs`, `tests/claude-code.test.mjs`·`ai-connection.test.mjs`, `scripts/claude-code-check.mjs`·`ai-smoke.cjs`·`ai-connection-check.mjs`·`smoke-errors.cjs`는 wenote가 원본이고 wenote의 `npm run sync:claude-code`가 덮어쓴다. 고칠 일이 있으면 wenote 담당에게 넘긴다.
 - **엔진 묶음** `desktop/video/`는 화면·메인·MCP가 함께 쓰는 순수 계산이라 DOM·Node API를 쓰지 않는다. 시험(`tests/`)은 여기를 직접 부른다.
 
@@ -30,7 +30,7 @@
 
 | 바꾼 것 | 돌릴 것 | 이 컴퓨터에서 걸린 시간 |
 | --- | --- | --- |
-| 엔진·명령·MCP | `node --test tests/*.test.mjs` (160개) | 10~14초 |
+| 엔진·명령·MCP | `node --test tests/*.test.mjs` (166개) | 10~14초 |
 | 화면 | `npm run build` 뒤 `npm run smoke` (실제 Electron, MCP·복사·붙여넣기·막대 실행 취소·J/K/L·내보내기) | 5~13초 + 17~20초 |
 | 웹판 | `npm run web:build` 뒤 `npm run web:privacy` | 16~23초 + 32초(Edge 하나) |
 | 의존성 | `npm ci`, `npm audit --omit=dev` | 57초 |

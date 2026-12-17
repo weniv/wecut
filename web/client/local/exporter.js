@@ -9,6 +9,7 @@
 import { ArrayBufferTarget, Muxer } from "mp4-muxer";
 import { groupRuns } from "../../../desktop/video/exportPlan.js";
 import { animate } from "../../../desktop/video/overlays.js";
+import { turnedSize, turnOf } from "../../../desktop/video/project.js";
 import { drawFrame, makeCanvas } from "./analysis.js";
 import { decodeAudio, decodeVideo } from "./decode.js";
 import { createLimiter, createLoudnessMeter, loudnessGain } from "./loudness.js";
@@ -332,16 +333,17 @@ export const exportLocal = async ({ project, quality = "normal", subtitleFrames 
   const subtitles = createSubtitleTrack(subtitleFrames);
   const keyEvery = fps * 2;
   let written = 0;
-  const encodeFrame = async (picture, track, info, g) => {
+  const encodeFrame = async (picture, track, info, turn, g) => {
     if (failure) throw failure;
     const T = g / fps;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
     if (picture && info) {
-      const scale = Math.min(W / info.width, H / info.height);
-      const dw = Math.min(W, Math.round(info.width * scale));
-      const dh = Math.min(H, Math.round(info.height * scale));
-      drawFrame(ctx, picture, track.clockwise, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
+      const { width, height } = turnedSize({ ...info, turn });
+      const scale = Math.min(W / width, H / height);
+      const dw = Math.min(W, Math.round(width * scale));
+      const dh = Math.min(H, Math.round(height * scale));
+      drawFrame(ctx, picture, (track.clockwise + turn) % 360, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
     }
     for (const item of overlays) {
       if (!item.image || T < item.start - 1e-6 || T >= item.end - 1e-6) continue;
@@ -376,6 +378,7 @@ export const exportLocal = async ({ project, quality = "normal", subtitleFrames 
       const source = sources.get(run.media);
       const track = source?.video;
       const info = source?.infoCache || source?.info();
+      const turn = turnOf(project.media.find((item) => item.id === run.media));
       // 남길 장면 번호들 (묶음 시작 S에서부터)
       const targets = [];
       for (const segment of run.segments) for (let n = segment.a; n < segment.b; n += 1) targets.push(n);
@@ -383,7 +386,7 @@ export const exportLocal = async ({ project, quality = "normal", subtitleFrames 
       let held = null;
       const flushUntil = async (t) => {
         while (next < targets.length && run.S + targets[next] / fps < t - 1e-4) {
-          await encodeFrame(held, track, info, run.frameBase + next);
+          await encodeFrame(held, track, info, turn, run.frameBase + next);
           next += 1;
         }
       };
@@ -407,7 +410,7 @@ export const exportLocal = async ({ project, quality = "normal", subtitleFrames 
       }
       // 남은 번호 (마지막 장면을 이어서)
       while (next < targets.length) {
-        await encodeFrame(held, track, info, run.frameBase + next);
+        await encodeFrame(held, track, info, turn, run.frameBase + next);
         next += 1;
       }
       held?.close();

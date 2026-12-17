@@ -46,6 +46,7 @@ const INSTRUCTIONS = `wecut은 영상 편집기다. 이 연결로 사용자 컴�
   5) 부탁받았으면 저장·내보내기 (quality는 normal이면 충분하다).
 - 소리: audio_levels로 구간별 크기를 보고 set_volume(gain_db, + 크게 / - 작게, mute)으로 고친다. 전체를 고르게 하려면 set_loudness.
 - 자막: 대본이 있으면 make_subtitles로 만든다 (되풀이된 문장·너무 짧은 조각·감탄사뿐인 자막은 저절로 걸러지고, 걸러 낸 것을 알려 준다). 고칠 때는 list_subtitles → edit_subtitles. 같은 낱말이 여러 자막에서 틀렸으면 replace_in_subtitles로 한 번에 바꾼다. 모양은 set_subtitle_style.
+- 영상이 옆으로 누워 있으면 rotate_video로 세운다 (자막·캐릭터를 넣기 전에).
 - 클립 순서는 move_clip, 클립 복제·다른 자리에 한 번 더·잘라 낸 곳 되살리기는 insert_clips(원본 시간). 자막을 나누고 합칠 때는 split_subtitle·merge_subtitles.
 - 캐릭터: list_characters로 이름을 보고 add_character. 자막이 아래 가운데에 있으니 캐릭터는 보통 오른쪽 아래·왼쪽 아래에 둔다. 제목·강조 글은 add_text.
 - 장표(말에 맞춰 넘어가는 발표 화면): "말에 맞춰 장표 만들어 줘"라고 하면 이렇게 한다.
@@ -320,6 +321,21 @@ const TOOLS = [
     title: "소리 고르게",
     description: "내보낼 때 전체 소리 크기를 고르게 맞춘다 (라우드니스, 유튜브 기준 -14 LUFS).",
     inputSchema: { type: "object", properties: { project: PROJECT, normalize: { type: "boolean", description: "켜기(기본 true)" }, target_lufs: { type: "number", description: "목표 (기본 -14)" } } },
+    annotations: edit,
+  },
+  {
+    name: "rotate_video",
+    title: "화면 돌리기",
+    description:
+      "옆으로 누워 보이는 영상을 세운다(가로로 보이는 것을 세로로). 원본 파일마다 적용되어 그 파일에서 나온 클립이 모두 함께 돌아가고, 첫 영상을 90° 돌리면 결과 화면의 가로·세로도 바뀐다. 내보낸 영상에도 적용된다. 돌린 뒤 get_frames로 사람·글자가 바로 섰는지 본다.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: PROJECT,
+        degrees: { type: "integer", enum: [90, 180, -90], description: "지금 모습에서 시계 방향으로 더 돌릴 각도 (기본 90, -90은 반시계 방향)" },
+        clip: { type: "integer", minimum: 1, description: "이 클립의 원본만 (read_project의 [번호]). 비우면 프로젝트의 모든 영상" },
+      },
+    },
     annotations: edit,
   },
   {

@@ -1609,15 +1609,33 @@ button:disabled {
   pointer-events: auto;
 }
 
-.rate-badge {
-  margin-left: 6px;
-  padding: 2px 8px;
-  border: 1px solid #f2c48a;
+.rate-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  font: 700 11px var(--ui-font);
+  white-space: nowrap;
+}
+
+.rate-select select {
+  height: 26px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--grayLv2);
   border-radius: 999px;
+  background: #fff;
+  font: 700 12px var(--ui-font);
+  cursor: pointer;
+}
+
+.rate-select.is-changed {
+  color: #9a5a00;
+}
+
+.rate-select.is-changed select {
+  border-color: #f2c48a;
   background: #fff3e0;
   color: #9a5a00;
-  font: 700 11px var(--ui-font);
-  cursor: pointer;
 }
 
 .gain-range {

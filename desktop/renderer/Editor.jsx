@@ -1,7 +1,7 @@
 // 프로젝트 하나의 편집 화면: 도구 막대 · 미리보기 · 옆 패널(대본·자막·캐릭터·AI) · 타임라인 · 상태 줄.
 // 편집은 모두 "새 프로젝트 만들기 → commit"으로 하므로 실행 취소 한 단계가 된다. AI(MCP)가 보낸 부탁(ai:request)도 같은 길로 간다.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { addMedia, serializeProject } from "../video/project.js";
+import { addMedia, serializeProject, turnOf } from "../video/project.js";
 import { levelsFromBytes } from "../video/levels.js";
 import { brightnessFromBytes, motionFromBytes } from "../video/motion.js";
 import { cutOutputRanges, cutSourceRanges, editPoints, layout, locate, longestSource, nextId, outputToSource, pieceNear, piecesOf, setAudio, splitAt, totalDuration, trimClip, visiblePieces } from "../video/timeline.js";
@@ -155,7 +155,7 @@ const Editor = ({ initial, payload, onReady }) => {
   selectionRef.current = selection;
   const [menu, setMenu] = useState(null); // 오른쪽 클릭 메뉴 { x, y, target }
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [rate, setRate] = useState(1); // 미리 보기 빠르기 (L)
+  const [rate, setRate] = useState(1); // 미리 보기 배속
   const [findOpen, setFindOpen] = useState(0); // 자막 찾아 바꾸기 칸 열기 (늘 때마다 연다)
   const [marks, setMarks] = useState([]);
   const [panel, setPanel] = useState("transcript");
@@ -895,6 +895,17 @@ const Editor = ({ initial, payload, onReady }) => {
     [clock, flash]
   );
 
+  /** 화면 돌리기 (시계 방향 각도): 고른 클립, 없으면 재생 위치에 보이는 클립의 원본 영상 */
+  const turnVideo = useCallback(
+    (degrees, target = null) => {
+      const laidNow = layout(projectRef.current);
+      const picked = selectionRef.current?.kind === "clip" ? laidNow.find((item) => item.id === selectionRef.current.id) : null;
+      const clip = target || picked || locate(projectRef.current, clock.t, laidNow)?.clip || laidNow[0];
+      if (clip) runEdit("rotate_video", { clip: laidNow.findIndex((item) => item.id === clip.id) + 1, degrees }, { announce: true });
+    },
+    [clock, runEdit]
+  );
+
   /** ↑·↓: 이전·다음 편집점 (클립 경계) */
   const jumpEdit = useCallback(
     (step) => {
@@ -914,7 +925,7 @@ const Editor = ({ initial, payload, onReady }) => {
     const media = current.media.find((item) => item.id === where?.clip.media);
     let bytes = null;
     try {
-      bytes = media ? await api.media.frame({ path: media.path, time: where.src, width: current.output.width }) : null;
+      bytes = media ? await api.media.frame({ path: media.path, time: where.src, width: current.output.width, turn: turnOf(media) }) : null;
     } catch {
       bytes = null;
     }
@@ -1200,14 +1211,15 @@ const Editor = ({ initial, payload, onReady }) => {
           return seek(clock.t + 1);
         case "player:back":
           return seek(clock.t - 1);
-        // J·K·L: L은 재생, 재생 중에 다시 누르면 1.5배·2배 (미리 보기만). K는 멈추고 1배로. J는 1초 뒤로
+        // J·K·L: L은 재생(고른 배속 그대로), 재생 중에 다시 누르면 1.5배·2배 (미리 보기만). K는 멈추고 1배로. J는 1초 뒤로
         case "player:faster":
           if (!player) return null;
-          if (!player.playing) {
-            player.setRate(1);
-            return player.play();
-          }
-          return player.setRate(player.rate < 1.5 ? 1.5 : 2);
+          if (!player.playing) return player.play();
+          return player.setRate(player.rate < 1.5 ? 1.5 : Math.max(2, player.rate));
+        case "player:rateUp":
+          return player?.stepRate(1);
+        case "player:rateDown":
+          return player?.stepRate(-1);
         case "player:stop":
           player?.pause();
           return player?.setRate(1);
@@ -1223,6 +1235,10 @@ const Editor = ({ initial, payload, onReady }) => {
           return markRange("in");
         case "mark:out":
           return markRange("out");
+        case "clip:turnRight":
+          return turnVideo(90);
+        case "clip:turnLeft":
+          return turnVideo(-90);
         case "clip:earlier":
           return moveSelectedClip(-1);
         case "clip:later":
@@ -1289,6 +1305,9 @@ const Editor = ({ initial, payload, onReady }) => {
       else if (plain && !event.shiftKey && letter === "l") command = "player:faster";
       else if (plain && !event.shiftKey && letter === "k") command = "player:stop";
       else if (plain && !event.shiftKey && letter === "j") command = "player:rewind";
+      // 배속: Shift+> 빠르게, Shift+< 느리게 (한/영과 상관없이 글쇠 자리로 본다)
+      else if (plain && event.shiftKey && event.code === "Period") command = "player:rateUp";
+      else if (plain && event.shiftKey && event.code === "Comma") command = "player:rateDown";
       else if (plain && !event.shiftKey && letter === "i") command = "mark:in";
       else if (plain && !event.shiftKey && letter === "o") command = "mark:out";
       else if (plain && !event.shiftKey && key === "ArrowUp") command = "player:prevEdit";
@@ -1438,7 +1457,7 @@ const Editor = ({ initial, payload, onReady }) => {
             const where = locate(current, t, layout(current));
             const media = current.media.find((item) => item.id === where?.clip.media);
             if (!media) continue;
-            const bytes = await api.media.frame({ path: media.path, time: where.src, width: zoomWidth, crop: region });
+            const bytes = await api.media.frame({ path: media.path, time: where.src, width: zoomWidth, crop: region, turn: turnOf(media) });
             zoomed.push({ data: bytesToBase64(bytes), mimeType: "image/jpeg" });
           }
           seek(times[0]);
@@ -1455,7 +1474,7 @@ const Editor = ({ initial, payload, onReady }) => {
           const media = current.media.find((item) => item.id === where?.clip.media);
           let bytes = null;
           try {
-            bytes = media ? await api.media.frame({ path: media.path, time: where.src, width: Math.min(width * 1.5, 1600) }) : null;
+            bytes = media ? await api.media.frame({ path: media.path, time: where.src, width: Math.min(width * 1.5, 1600), turn: turnOf(media) }) : null;
           } catch {
             bytes = null;
           }
@@ -1647,6 +1666,8 @@ const Editor = ({ initial, payload, onReady }) => {
           { label: "앞으로 옮기기", hint: `${MOD}+Shift+←`, disabled: clip.index === 0, onClick: () => moveSelectedClip(-1, target) },
           { label: "뒤로 옮기기", hint: `${MOD}+Shift+→`, disabled: clip.index === laid.length - 1, onClick: () => moveSelectedClip(1, target) },
           "-",
+          { label: "화면을 오른쪽으로 90° 돌리기", onClick: () => turnVideo(90, clip) },
+          { label: "화면을 왼쪽으로 90° 돌리기", onClick: () => turnVideo(-90, clip) },
           { label: clip.muted ? "소리 켜기" : "소리 끄기", onClick: () => runEdit("set_volume", { clip: clip.index + 1, mute: !clip.muted }, { label: clip.muted ? "소리 켜기" : "소리 끄기" }) },
           { label: "재생 위치에 자막 넣기", hint: "T", onClick: () => addSubtitleAt() },
         ],
@@ -1862,7 +1883,8 @@ const Editor = ({ initial, payload, onReady }) => {
         total={total}
         playing={playing}
         rate={rate}
-        onNormalSpeed={() => playerRef.current?.setRate(1)}
+        onRate={(value) => playerRef.current?.setRate(value)}
+        onTurn={() => turnVideo(90)}
         onToggle={togglePlay}
         onSeek={seek}
         onCut={deleteSelection}

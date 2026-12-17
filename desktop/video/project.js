@@ -26,6 +26,14 @@ export const outputFor = (info) => {
   return { width: even(width * scale), height: even(height * scale), fps };
 };
 
+/**
+ * 원본을 화면에서 시계 방향으로 돌린 각도 (0·90·180·270). 휴대폰이 적어 둔 회전 정보는 재생기·ffmpeg가 이미 반영하므로 그 위에 더 돌린 것만 적는다.
+ */
+export const turnOf = (media) => ((Math.round(Number(media?.turn || 0) / 90) * 90) % 360 + 360) % 360 || 0;
+
+/** 돌린 뒤 원본의 너비·높이 */
+export const turnedSize = (media) => (turnOf(media) % 180 === 90 ? { width: media.height, height: media.width } : { width: media.width, height: media.height });
+
 export const mediaEntry = (id, info) => ({
   id,
   path: info.path,
@@ -135,13 +143,13 @@ export const parseProject = (text) => {
   const project = {
     format: FORMAT,
     version: VERSION,
-    media: media.map(({ relativePath: _relative, ...item }) => ({ ...item, duration: finite(item.duration) })),
+    media: media.map(({ relativePath: _relative, turn: _turn, ...item }) => ({ ...item, duration: finite(item.duration), ...(turnOf({ turn: _turn }) ? { turn: turnOf({ turn: _turn }) } : {}) })),
     clips,
     subtitles,
     overlays,
     subtitleStyle: normalizeStyle(data.subtitleStyle || {}),
     audio: { normalize: !!data.audio?.normalize, target: Math.min(-8, Math.max(-30, finite(data.audio?.target, -14))) },
-    output: data.output?.width && data.output?.height ? { width: finite(data.output.width), height: finite(data.output.height), fps: finite(data.output.fps, 30) } : outputFor(first),
+    output: data.output?.width && data.output?.height ? { width: finite(data.output.width), height: finite(data.output.height), fps: finite(data.output.fps, 30) } : outputFor({ ...first, ...turnedSize(first) }),
     // 단어장: 음성 인식에 미리 알려 줄 고유명사·용어 (쉼표로 이음)
     ...(typeof data.vocabulary === "string" && data.vocabulary.trim() ? { vocabulary: data.vocabulary.trim().slice(0, 400) } : {}),
   };

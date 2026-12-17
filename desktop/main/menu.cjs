@@ -81,6 +81,8 @@ const buildMenu = ({ recentFiles, claudeConnected = false, claudeCodeConnected =
         { label: "구간 끝을 재생 위치로", ...hint("O"), click: send("mark:out") },
         { label: "고른 클립 앞으로 옮기기", ...hint("CmdOrCtrl+Shift+Left"), click: send("clip:earlier") },
         { label: "고른 클립 뒤로 옮기기", ...hint("CmdOrCtrl+Shift+Right"), click: send("clip:later") },
+        { label: "화면을 오른쪽으로 90° 돌리기", click: send("clip:turnRight") },
+        { label: "화면을 왼쪽으로 90° 돌리기", click: send("clip:turnLeft") },
         { type: "separator" },
         { label: "무음·멈춘 화면 자르기…", click: send("edit:silence") },
         { label: "고른 것 풀기", ...hint("Escape"), click: send("edit:deselect") },
@@ -114,6 +116,8 @@ const buildMenu = ({ recentFiles, claudeConnected = false, claudeCodeConnected =
       submenu: [
         { label: "재생 / 멈춤", ...hint("Space"), click: send("player:toggle") },
         { label: "재생·빨리 보기 (1.5배·2배, 미리 보기만)", ...hint("L"), click: send("player:faster") },
+        { label: "배속 빠르게 (4배까지, 미리 보기만)", ...hint("Shift+."), click: send("player:rateUp") },
+        { label: "배속 느리게 (0.5배까지, 미리 보기만)", ...hint("Shift+,"), click: send("player:rateDown") },
         { label: "멈추고 1배로", ...hint("K"), click: send("player:stop") },
         { label: "1초 뒤로", ...hint("J"), click: send("player:rewind") },
         { type: "separator" },

@@ -13,8 +13,8 @@ AI와 함께 다듬는 영상 편집기입니다. [wenote](https://github.com/we
 | 구분 | 기능 |
 | --- | --- |
 | 열기·저장 | 영상(mp4·mov·mkv·webm·avi…) 열기 = 새 프로젝트, 영상 이어 붙이기, 프로젝트 저장(`.wnv`, 원본은 상대 경로도 적어 폴더째 옮겨도 찾음), 탭, 최근 파일, 끌어다 놓기 |
-| 컷 | 재생 위치에서 나누기(1 또는 S), 고른 블록 지우고 이어 붙이기(2), 구간 골라 잘라 내기(Delete, I·O로 시작·끝), 클립 끝 끌어 다듬기(재생 위치·경계에 달라붙기), 클립 순서 바꾸기(손잡이·Ctrl+Shift+←→), 복사·잘라내기·붙여넣기·복제(Ctrl+C·X·V·D), 오른쪽 클릭 메뉴, 대본에서 말 골라 자르기, 문장 통째 자르기(앞뒤 쉼까지) |
-| 재생 | Space, J·K·L(뒤로·멈춤·빨리 보기 1.5배·2배 — 미리 보기만), ←→ 한 장, Shift+←→ 1초, ↑↓ 편집점, 눈금 줄의 빨간 머리 끌기, 지금 장면을 그림(PNG)으로 저장. 전체 단축키는 도움말 → 단축키(Ctrl+/) |
+| 컷 | 재생 위치에서 나누기(1 또는 S), 고른 블록 지우고 이어 붙이기(2), 구간 골라 잘라 내기(Delete, I·O로 시작·끝), 클립 끝 끌어 다듬기(재생 위치·경계에 달라붙기), 클립 순서 바꾸기(손잡이·Ctrl+Shift+←→), 복사·잘라내기·붙여넣기·복제(Ctrl+C·X·V·D), 오른쪽 클릭 메뉴, 옆으로 누운 영상 90°씩 돌려 세우기(돌리기 단추·편집 메뉴, 내보낸 영상에도 적용), 대본에서 말 골라 자르기, 문장 통째 자르기(앞뒤 쉼까지) |
+| 재생 | Space, J·K·L(뒤로·멈춤·빨리 보기 1.5배·2배 — 미리 보기만), 배속 고르기(0.5~4배, Shift+< > — 미리 보기만), ←→ 한 장, Shift+←→ 1초, ↑↓ 편집점, 눈금 줄의 빨간 머리 끌기, 지금 장면을 그림(PNG)으로 저장. 전체 단축키는 도움말 → 단축키(Ctrl+/) |
 | 무음 | 소리 크기로 무음 찾기(기준 자동), 최소 길이·말 앞뒤 틈 조절, 미리 보기 후 한 번에 자르기 |
 | 멈춘 화면 | 음악만 깐 화면 녹화·게임 녹화: 화면이 한동안 움직이지 않는 곳 찾기(바뀐 점의 비율, 서서히 바뀌는 밝기는 무시), 화면이 소리보다 먼저 끝난 꼬리 찾기, 멈칫(짧은 움직임)도 함께, 끝 장면 남기고 자르기, 구간별 움직임·밝기 훑어보기, 대본이 있으면 말하는 곳은 남기고(강의 녹화), 말소리 같은데 대본이 없으면 먼저 알림 |
 | 소리 | 구간·클립 음량(막대·숫자 dB), 소리 끄기, 내보낼 때 소리 고르게(loudnorm, 내보내기 창) |
@@ -60,8 +60,8 @@ Claude Desktop ──(MCP, 표준 입출력)──▶ MCP 서버 (desktop/mcp)
   장표 묶음은 원본 영상 옆에 `제목 장표.html`(←·→로 넘기는 발표 파일)로도 저장됩니다. 캐릭터 고르는 목록에는 장표가 보이지 않습니다.
 - **저장·내보내기는 부탁할 때만**: `save_project`(원본 옆 `이름.wnv`), `export_video`(원본 옆 `이름 (편집).mp4`). 이미 있는 파일에는 쓰지 않습니다.
 - **닿을 수 있는 곳**: 고른 영상 폴더(`settings.json`의 `aiFolders`) 안과 지금 앱에 열린 프로젝트. AI 통로는 켤 때마다 새로 만든 열쇠(token)가 맞아야 받습니다.
-- **도구 (41개)**: `list_media`, `request_folder_access`, `get_open_projects`, `open_video`, `read_project`, `transcribe`, `read_transcript`, `find_silences`, `find_stills`, `screen_overview`, `find_scenes`, `audio_levels`, `get_frames`, `list_subtitles`, `list_characters`,
-  `cut`, `remove_silence`, `remove_stills`, `set_volume`, `set_loudness`, `move_clip`, `insert_clips`, `make_subtitles`, `add_subtitles`, `edit_subtitles`, `replace_in_subtitles`, `split_subtitle`, `merge_subtitles`, `delete_subtitles`, `set_subtitle_style`,
+- **도구 (42개)**: `list_media`, `request_folder_access`, `get_open_projects`, `open_video`, `read_project`, `transcribe`, `read_transcript`, `find_silences`, `find_stills`, `screen_overview`, `find_scenes`, `audio_levels`, `get_frames`, `list_subtitles`, `list_characters`,
+  `cut`, `remove_silence`, `remove_stills`, `set_volume`, `set_loudness`, `rotate_video`, `move_clip`, `insert_clips`, `make_subtitles`, `add_subtitles`, `edit_subtitles`, `replace_in_subtitles`, `split_subtitle`, `merge_subtitles`, `delete_subtitles`, `set_subtitle_style`,
   `add_character`, `add_text`, `add_slides`, `update_overlay`, `remove_overlays`, `add_video`, `seek`, `undo`, `save_project`, `export_video`, `export_status`
 - **같은 원본이 여러 곳에 보이면**: 복제한 클립은 같은 원본을 가리키므로 자막·캐릭터·대본을 함께 쓴다. 하나를 고치거나 지우면(대본으로 말을 자르기도) 복제한 자리도 함께 바뀌고, 화면과 AI 답이 그 자리에서 한 줄로 알린다. AI 답(`read_transcript`·`list_subtitles`·`read_project`)은 그런 자막·문장·캐릭터의 시간을 "0:05.00–0:07.00, 0:25.00–0:27.00"처럼 자리마다 적는다.
 - **손 편집과 같은 명령**: 화면에서 손으로 하는 편집(클립 순서·복제·붙여넣기·음량·자막 나누기·합치기·찾아 바꾸기·자막 모양·캐릭터 고치기)도 이 도구들과 같은 명령(`desktop/video/commands.js`)을 지난다. 그래서 사람이 할 수 있는 일은 AI도, AI가 할 수 있는 일은 사람도 할 수 있다(장표를 HTML로 쓰기와 장면 보기처럼 AI가 직접 읽고 써야 하는 것은 빼고).

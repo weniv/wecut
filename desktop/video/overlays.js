@@ -62,6 +62,26 @@ export const overlayBox = (overlay, W, H, aspect) => {
   return { x: overlay.x * W - w / 2, y: overlay.y * H - h / 2, w, h };
 };
 
+/**
+ * 화면의 가로·세로가 바뀔 때 캐릭터·글자를 옮긴다: 점 크기를 지키고(새 화면보다 넓으면 줄인다), 가까운 가장자리에서 떨어진 만큼도 지킨다.
+ * 비율만 그대로 두면 세로 화면에서 1.8배로 커져 밖으로 나간다.
+ * @param {{ width: number, height: number }} from 앞의 화면 @param {{ width: number, height: number }} to 새 화면
+ * @param {number} aspect 그림의 너비/높이
+ */
+export const refitOverlay = (overlay, from, to, aspect) => {
+  const height = overlay.size * from.height;
+  const scale = Math.min(1, to.width / Math.max(1, height * aspect), to.height / Math.max(1, height));
+  const keep = (value, before, after) => {
+    const moved = value < 0.36 ? (value * before) / after : value > 0.64 ? 1 - ((1 - value) * before) / after : value;
+    return Math.round(Math.max(0, Math.min(1, moved)) * 1000) / 1000;
+  };
+  const size = Math.round(((height * scale) / to.height) * 10000) / 10000;
+  const half = (size * to.height * aspect) / to.width / 2;
+  // 가로로 긴 글자·장표는 가장자리 거리를 지켜도 반쯤 나갈 수 있다: 다 보이게 안으로 당긴다
+  const x = Math.round(Math.max(Math.min(half, 0.5), Math.min(1 - Math.min(half, 0.5), keep(overlay.x, from.width, to.width))) * 1000) / 1000;
+  return { ...overlay, size, x, y: keep(overlay.y, from.height, to.height) };
+};
+
 const IN = { fade: 0.3, slide: 0.15, bounce: 0.12, none: 0 };
 const OUT = { fade: 0.3, slide: 0.25, bounce: 0.2, none: 0 };
 const SLIDE_TIME = 0.35;

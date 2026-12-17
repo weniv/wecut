@@ -190,11 +190,12 @@ export const measureDisplaySize = async (source) => {
   return source.video.clockwise % 180 === 90 ? { width: size.height, height: size.width } : size;
 };
 
-/** 장면 하나 (JPEG 바이트, width 픽셀 너비) */
-export const grabFrame = async (source, info, time, width = 960) => {
+/** 장면 하나 (JPEG 바이트, width 픽셀 너비). turn: 시계 방향으로 더 돌릴 각도, width는 돌린 뒤의 너비 */
+export const grabFrame = async (source, info, time, width = 960, turn = 0) => {
   if (!source.video) throw new Error("영상이 없어요.");
   const w = Math.round(width / 2) * 2;
-  const h = Math.max(2, Math.round((w * info.height) / Math.max(1, info.width) / 2) * 2);
+  const ratio = turn % 180 === 90 ? info.width / Math.max(1, info.height) : info.height / Math.max(1, info.width);
+  const h = Math.max(2, Math.round((w * ratio) / 2) * 2);
   const canvas = makeCanvas(w, h);
   const ctx = canvas.getContext("2d");
   let best = null;
@@ -210,7 +211,7 @@ export const grabFrame = async (source, info, time, width = 960) => {
   });
   if (!best) throw new Error("장면을 뽑지 못했어요.");
   try {
-    drawFrame(ctx, best, source.video.clockwise, 0, 0, w, h);
+    drawFrame(ctx, best, (source.video.clockwise + turn) % 360, 0, 0, w, h);
   } finally {
     best.close();
   }

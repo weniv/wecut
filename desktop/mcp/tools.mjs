@@ -340,6 +340,7 @@ export const createTools = ({ userDataDir, launch }) => {
     "remove_stills",
     "set_volume",
     "set_loudness",
+    "rotate_video",
     "move_clip",
     "insert_clips",
     "make_subtitles",
