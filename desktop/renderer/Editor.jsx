@@ -5,7 +5,7 @@ import { addMedia, serializeProject, turnOf } from "../video/project.js";
 import { levelsFromBytes } from "../video/levels.js";
 import { brightnessFromBytes, motionFromBytes } from "../video/motion.js";
 import { cutOutputRanges, cutSourceRanges, editPoints, layout, locate, longestSource, nextId, outputToSource, pieceNear, piecesOf, setAudio, splitAt, totalDuration, trimClip, visiblePieces } from "../video/timeline.js";
-import { addCues, describeCleaning, parseSrt, cuesFromOutput, subtitlesFromTranscript, toSrt } from "../video/subtitles.js";
+import { addCues, describeCleaning, parseSrtWithSkips, cuesFromOutput, subtitlesFromTranscript, toSrt } from "../video/subtitles.js";
 import { snapToFrames } from "../video/exportPlan.js";
 import { expandRange, replaceSegments, segmentCutRanges } from "../video/transcript.js";
 import { createEta, formatRemaining, overallRatio } from "../video/eta.js";
@@ -28,6 +28,7 @@ import SilenceDialog from "./components/SilenceDialog.jsx";
 import Icon from "./components/Icon.jsx";
 import ContextMenu from "./components/ContextMenu.jsx";
 import ShortcutsDialog from "./components/ShortcutsDialog.jsx";
+import { blockedByModal } from "./lib/modal.js";
 
 const api = window.wnv;
 const MAX_HISTORY = 120;
@@ -163,6 +164,7 @@ const Editor = ({ initial, payload, onReady }) => {
   const [playing, setPlaying] = useState(false);
   const [notice, setNotice] = useState(null);
   const [missing, setMissing] = useState(initial.missing || []);
+  const [notes, setNotes] = useState(initial.notes || []);
   const [stt, setStt] = useState(null); // { phase, percent, message }
   const sttRef = useRef(stt);
   sttRef.current = stt;
@@ -1158,6 +1160,8 @@ const Editor = ({ initial, payload, onReady }) => {
 
   const runMenu = useCallback(
     async (command) => {
+      // 내보내기·무음 자르기 같은 창이 떠 있으면 뒤쪽 편집은 하지 않는다 (창에 가려 안 보이는 편집 방지)
+      if (blockedByModal(command, document)) return null;
       const player = playerRef.current;
       switch (command) {
         case "save":
@@ -1180,13 +1184,13 @@ const Editor = ({ initial, payload, onReady }) => {
         case "subtitles:importSrt": {
           const text = await api.srt.open();
           if (!text) return null;
-          const items = parseSrt(text);
-          if (!items.length) return flash("자막을 읽지 못했어요.", "error");
+          const { items, skipped } = parseSrtWithSkips(text);
+          if (!items.length) return flash(skipped ? "글이 있는 자막이 없어요." : "자막을 읽지 못했어요.", "error");
           const current = projectRef.current;
           const { subtitles, added } = addCues(current.subtitles, cuesFromOutput(current, items));
           commit({ ...current, subtitles }, "자막 가져오기");
           setPanel("subtitles");
-          return flash(`자막 ${added.length}개를 가져왔어요.`);
+          return flash(`자막 ${added.length}개를 가져왔어요.${skipped ? ` 글이 없는 ${skipped}개는 건너뛰었어요.` : ""}`);
         }
         case "edit:undo":
           return dispatch({ type: "undo", steps: 1 });
@@ -1318,6 +1322,7 @@ const Editor = ({ initial, payload, onReady }) => {
       // 글자 단축키는 event.code로 본다: 한/영이 '한'이어도 L·K·J·I·O·S·T가 듣는다
       if (event.isComposing) return;
       if (target.closest?.("input, textarea, select, [contenteditable='true'], [role='menu']")) return;
+      // 열린 창이 있으면 창이 글쇠를 맡는다 (Esc로 닫기는 각 창이 처리)
       const ctrl = event.ctrlKey || event.metaKey;
       const plain = !ctrl && !event.altKey;
       const key = event.key;
@@ -1349,6 +1354,8 @@ const Editor = ({ initial, payload, onReady }) => {
       else if (letter === "t" && !ctrl && !event.altKey) command = "subtitles:add";
       else if (key === "Escape") command = "edit:deselect";
       if (!command) return;
+      // 열린 창이 있으면 창이 글쇠를 맡는다 (메뉴 명령과 같은 기준: 저장·내보내기 계열은 통과)
+      if (blockedByModal(command, document)) return;
       event.preventDefault();
       runMenu(command);
     };
@@ -1776,6 +1783,15 @@ const Editor = ({ initial, payload, onReady }) => {
         onPanel={(name) => setPanel((current) => (current === name ? null : name))}
         exporting={exportState?.running}
       />
+      {notes.length > 0 && (
+        <div className="banner is-warning" role="alert">
+          <Icon name="exclamation-triangle" size="16px" />
+          {notes.join(" ")}
+          <button type="button" className="icon-button" onClick={() => setNotes([])} aria-label="닫기">
+            <Icon name="x-mark" size="16px" />
+          </button>
+        </div>
+      )}
       {missing.length > 0 && (
         <div className="banner is-warning" role="alert">
           <Icon name="exclamation-triangle" size="16px" />

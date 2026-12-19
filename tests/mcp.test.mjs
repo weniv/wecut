@@ -277,3 +277,30 @@ test("도구 설명: 같은 원본이 여러 곳에 보일 때의 답 형식과 
   assert.match(describe("update_overlay"), /하나만 주면/);
   assert.match(INSTRUCTIONS, /복제하거나\(insert_clips\).*함께 바뀌고/);
 });
+
+test("MCP: 묻지 않고 쓰는 읽기 도구는 열리지 않은 영상을 대신 열지 않는다", async () => {
+  const env = setup();
+  const app = fakeApp(env);
+  try {
+    await waitSession(env.userDataDir);
+    const file = path.join(env.videos, "강의.mp4");
+    for (const name of ["read_project", "list_subtitles", "find_silences", "get_frames", "read_transcript"]) {
+      const result = await env.call(name, { project: file });
+      assert.equal(result.error, true, name);
+      assert.match(result.text, /open_video로 먼저 열어 주세요/);
+    }
+    assert.deepEqual(app.calls, []);
+    // 열고 나면 읽을 수 있다
+    await env.ok("open_video", { path: file });
+    assert.match((await env.ok("read_project", { project: file })).text, /결과 영상 길이/);
+    // 읽기 표시가 붙은 도구가 편집 화면에 부탁할 때는 모두 열린 탭만 대상으로 한다
+    const { READ_ONLY_RUN } = await import("../desktop/mcp/tools.mjs");
+    const viaRun = new Set(["read_project", "transcribe", "read_transcript", "find_silences", "find_stills", "screen_overview", "find_scenes", "audio_levels", "get_frames", "list_subtitles", "export_status"]);
+    for (const tool of TOOLS.filter((item) => item.annotations?.readOnlyHint && viaRun.has(item.name))) {
+      if (tool.name !== "transcribe") assert.ok(READ_ONLY_RUN.has(tool.name), tool.name);
+    }
+  } finally {
+    app.bridge.stop();
+    env.cleanup();
+  }
+});

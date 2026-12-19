@@ -28,7 +28,10 @@ const CueRow = ({ cue, start, end, selected, autoFocus, onSelect, onChange, onDe
     }
   }, [autoFocus, onEdited]);
   const commit = () => {
-    if (text !== cue.text) onChange(cue.id, { text });
+    if (text === cue.text) return;
+    // 글을 모두 지운 채로는 넣지 않는다: 원래 글로 되돌린다 (자막을 없애려면 지우기 단추)
+    if (!text.trim()) return setText(cue.text);
+    onChange(cue.id, { text });
   };
   return (
     <li
@@ -73,7 +76,7 @@ const CueRow = ({ cue, start, end, selected, autoFocus, onSelect, onChange, onDe
               type="button"
               className="icon-button"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => (document.activeElement === ref.current?.querySelector("textarea") ? onSplit(cue.id, caret.current, text) : onSplit(cue.id, null, text))}
+              onClick={() => (document.activeElement === ref.current?.querySelector("textarea") ? onSplit(cue.id, caret.current, text.trim() ? text : null) : onSplit(cue.id, null, text.trim() ? text : null))}
               title="나누기: 재생 위치에서 (글은 글자 칸의 커서 자리, 없으면 가까운 띄어쓰기)"
               aria-label="자막 나누기"
             >

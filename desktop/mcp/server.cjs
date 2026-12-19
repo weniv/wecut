@@ -107,7 +107,7 @@ const TOOLS = [
     title: "영상 열기",
     description: "영상 파일이나 .wnv 프로젝트를 wecut 탭으로 연다 (앱이 꺼져 있으면 켠다). 영상은 새 프로젝트가 된다.",
     inputSchema: { type: "object", properties: { path: pathProperty("영상(.mp4 .mov …) 또는 .wnv 경로") }, required: ["path"] },
-    annotations: read,
+    annotations: { destructiveHint: false, idempotentHint: true }, // 파일은 안 바꾸지만 화면(탭·재생 위치)을 바꾸므로 묻지 않는 읽기 도구에 넣지 않는다
   },
   {
     name: "read_project",
@@ -601,7 +601,7 @@ const TOOLS = [
     title: "재생 위치",
     description: "사용자 화면의 재생 위치를 옮긴다 (보여 주고 싶은 곳). play: true면 재생한다.",
     inputSchema: { type: "object", properties: { project: PROJECT, time: TIME("옮길 시각"), play: { type: "boolean" } }, required: ["time"] },
-    annotations: read,
+    annotations: { destructiveHint: false, idempotentHint: true }, // 파일은 안 바꾸지만 화면(탭·재생 위치)을 바꾸므로 묻지 않는 읽기 도구에 넣지 않는다
   },
   {
     name: "undo",

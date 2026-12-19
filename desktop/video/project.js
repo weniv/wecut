@@ -112,6 +112,8 @@ export const serializeProject = (project, transcripts = {}, filePath = null) => 
   return `${JSON.stringify({ ...project, format: FORMAT, version: VERSION, media, transcripts: kept }, null, 1)}\n`;
 };
 
+// 시각처럼 꼭 있어야 하는 숫자: 숫자(또는 숫자 글자)가 아니면 NaN (없으면 0). '0:05'를 0으로 읽어 조용히 틀어지지 않게 한다
+const strict = (value) => (value === undefined || value === null ? 0 : typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN);
 const finite = (value, fallback = 0) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
 
 /**
@@ -130,15 +132,40 @@ export const parseProject = (text) => {
   const media = (Array.isArray(data.media) ? data.media : []).filter((item) => item && typeof item.id === "string" && typeof item.path === "string");
   if (!media.length) throw new ProjectError("프로젝트에 원본 영상이 없어요.");
   const ids = new Set(media.map((item) => item.id));
-  const clips = (Array.isArray(data.clips) ? data.clips : [])
-    .filter((clip) => clip && ids.has(clip.media) && finite(clip.out) > finite(clip.in))
-    .map((clip, index) => ({ id: finite(clip.id, index + 1), media: clip.media, in: finite(clip.in), out: finite(clip.out), gain: finite(clip.gain), ...(clip.muted ? { muted: true } : {}) }));
-  const subtitles = (Array.isArray(data.subtitles) ? data.subtitles : [])
-    .filter((cue) => cue && ids.has(cue.media) && finite(cue.end) > finite(cue.start))
-    .map((cue, index) => ({ id: finite(cue.id, index + 1), media: cue.media, start: finite(cue.start), end: finite(cue.end), text: String(cue.text ?? "") }));
-  const overlays = (Array.isArray(data.overlays) ? data.overlays : [])
-    .filter((item) => item && ids.has(item.media) && ["character", "text"].includes(item.kind) && finite(item.end) > finite(item.start))
-    .map((item, index) => ({ ...item, id: finite(item.id, index + 1), start: finite(item.start), end: finite(item.end), x: finite(item.x, 0.5), y: finite(item.y, 0.5), size: finite(item.size, 0.3) }));
+  const list = (value) => (Array.isArray(value) ? value : []);
+  let dropped = 0;
+  // 읽을 수 없는 항목은 버리되 몇 개인지 센다 (열 때 알려 주기 위해)
+  const keep = (items, valid) => {
+    const kept = items.filter((item) => valid(item));
+    dropped += items.length - kept.length;
+    return kept;
+  };
+  // 같은 번호가 겹치면 뒤의 것에 새 번호를 준다 (번호로 클립·자막을 찾으므로)
+  const uniqueIds = (items) => {
+    const seen = new Set();
+    let next = items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+    return items.map((item) => {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        return item;
+      }
+      seen.add(next);
+      return { ...item, id: next++ };
+    });
+  };
+  const rawClips = list(data.clips);
+  const clips = uniqueIds(
+    keep(rawClips, (clip) => clip && ids.has(clip.media) && strict(clip.out) > strict(clip.in)).map((clip, index) => ({ id: finite(clip.id, index + 1), media: clip.media, in: finite(clip.in), out: finite(clip.out), gain: finite(clip.gain), ...(clip.muted ? { muted: true } : {}) })),
+  );
+  // 클립 목록이 없거나 하나도 읽지 못하면 열지 않는다 (그대로 저장하면 남은 편집을 덮어쓴다). 일부러 모두 지운 빈 목록은 연다.
+  if (!Array.isArray(data.clips)) throw new ProjectError("프로젝트에 편집 내용(클립)이 없어요. 파일이 깨졌을 수 있어요.");
+  if (rawClips.length && !clips.length) throw new ProjectError("프로젝트의 클립을 하나도 읽지 못했어요. 파일이 깨졌을 수 있어요.");
+  const subtitles = uniqueIds(
+    keep(list(data.subtitles), (cue) => cue && ids.has(cue.media) && strict(cue.end) > strict(cue.start)).map((cue, index) => ({ id: finite(cue.id, index + 1), media: cue.media, start: finite(cue.start), end: finite(cue.end), text: String(cue.text ?? "") })),
+  );
+  const overlays = uniqueIds(
+    keep(list(data.overlays), (item) => item && ids.has(item.media) && ["character", "text"].includes(item.kind) && strict(item.end) > strict(item.start)).map((item, index) => ({ ...item, id: finite(item.id, index + 1), start: finite(item.start), end: finite(item.end), x: finite(item.x, 0.5), y: finite(item.y, 0.5), size: finite(item.size, 0.3) })),
+  );
   const first = media[0];
   const project = {
     format: FORMAT,
@@ -154,7 +181,23 @@ export const parseProject = (text) => {
     ...(typeof data.vocabulary === "string" && data.vocabulary.trim() ? { vocabulary: data.vocabulary.trim().slice(0, 400) } : {}),
   };
   const relatives = Object.fromEntries(media.map((item) => [item.id, item.relativePath || null]));
-  return { project, transcripts: data.transcripts && typeof data.transcripts === "object" ? data.transcripts : {}, relatives };
+  return { project, transcripts: data.transcripts && typeof data.transcripts === "object" ? data.transcripts : {}, relatives, dropped };
+};
+
+/** 열 때 알릴 말: 읽지 못해 건너뛴 편집이 있을 때 */
+export const droppedNote = (dropped) => (dropped > 0 ? `일부 편집을 읽지 못해 ${dropped}개를 건너뛰었어요. 지금 저장하면 그 편집은 사라져요.` : null);
+
+/**
+ * 원본 영상이 프로젝트를 만들 때와 달라 보이는가. current: 지금 파일 { duration }.
+ * 길이가 다르거나 클립이 실제 길이를 넘으면 말을 돌려준다.
+ */
+export const mediaChangeNote = (project, item, current) => {
+  const duration = finite(current?.duration, 0);
+  if (!duration) return null;
+  const reach = project.clips.filter((clip) => clip.media === item.id).reduce((max, clip) => Math.max(max, clip.out), 0);
+  const differs = finite(item.duration) > 0 && Math.abs(duration - item.duration) > 0.5;
+  if (!differs && reach <= duration + 0.5) return null;
+  return `원본 영상 '${String(item.name || item.path).split(/[\\/]/).pop()}'이(가) 프로젝트를 만들 때와 달라진 것 같아요. 자막과 컷 위치가 맞지 않을 수 있어요.`;
 };
 
 export const mediaById = (project, id) => project.media.find((item) => item.id === id);

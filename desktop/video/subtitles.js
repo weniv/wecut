@@ -255,15 +255,23 @@ export const replaceInCues = (subtitles, { find, replace = "", regex = false, wh
     throw new Error(`find 정규식이 잘못됐어요: ${error.message}`);
   }
   const changed = [];
+  const emptied = [];
   const next = subtitles.map((cue) => {
     if (ids && !ids.has(cue.id)) return cue;
     // 정규식이 아니면 바꿀 글의 $&·$$ 등을 특수 기호로 읽지 않는다
-    const after = regex ? cue.text.replace(pattern, replace) : cue.text.replace(pattern, () => replace);
+    const replaced = regex ? cue.text.replace(pattern, replace) : cue.text.replace(pattern, () => replace);
+    if (replaced === cue.text) return cue;
+    // 바꾼 글이 비면 빈 자막이 남지 않도록 그 자막은 그대로 두고 따로 알린다
+    if (!replaced.trim()) {
+      emptied.push({ id: cue.id, before: cue.text });
+      return cue;
+    }
+    const after = replaced.trim();
     if (after === cue.text) return cue;
     changed.push({ id: cue.id, before: cue.text, after });
     return { ...cue, text: after };
   });
-  return { subtitles: next, changed };
+  return { subtitles: next, changed, emptied };
 };
 
 /** 글을 나눌 자리: at(글자 번호) 가까운 띄어쓰기, 없으면 그 자리 그대로 */
@@ -377,11 +385,37 @@ export const subtitleFrames = (project) => {
 /** SRT 쓰기 (결과 영상 시간) */
 export const toSrt = (project) =>
   visibleCues(project)
+    // 자막 안의 빈 줄은 SRT에서 블록 구분이라 한 줄바꿈으로 줄이고, 글이 빈 자막은 건너뛴다
+    .map((cue) => ({ ...cue, text: String(cue.text ?? "").replace(/\r\n?/g, "\n").split("\n").map((line) => line.trim()).filter(Boolean).join("\n").replace(/&(?=(?:#\d|#x[0-9a-f]|amp;|lt;|gt;|quot;|apos;|nbsp;))/gi, "&amp;") }))
+    .filter((cue) => cue.text)
     .map((cue, index) => `${index + 1}\n${formatSrtTime(cue.start)} --> ${formatSrtTime(cue.end)}\n${cue.text}\n`)
     .join("\n");
 
-/** SRT 읽기 → [{ start, end, text }] (결과 영상 시간) */
-export const parseSrt = (text) => {
+// SRT 글꼴·굵기 같은 알려진 태그만 지운다 (글 속 'a<b and c>d'는 그대로 둔다)
+const SRT_TAGS = /<\/?(?:i|b|u|s|em|strong|ruby|rt)>|<\/?(?:font|c|v|lang)(?:[\s.][^<>]*)?>/gi;
+
+const SRT_BREAK = /<br\s*\/?>/gi;
+// ASS식 꾸밈({\an8}, {\pos(10,20)}, {\i1})
+// 알려진 태그로만 이뤄진 {…}만 지운다. 글 속 {\n}·{\d+} 같은 것은 그대로 둔다
+const ASS_NUM = "-?\\d*\\.?\\d*";
+const ASS_TAG = `\\\\(?:(?:an|a|fscx|fscy|fsp|fs|frx|fry|frz|fr|fax|fay|fe|xbord|ybord|bord|xshad|yshad|shad|be|blur|kf|ko|k|K|q|p)${ASS_NUM}|(?:[1-4]?c|[1-4]a|alpha)(?:&H[0-9a-f]*&?)?|[ibus][01]?|fn[^\\\\{}]*|r[^\\\\{}]*|(?:pos|move|org|fade?|i?clip)\\([^()]*\\)|t\\((?:[^()]|\\([^()]*\\))*\\))`;
+const SRT_ASS = new RegExp(`\\{(?:${ASS_TAG})+\\}`, "gi");
+const SRT_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const decodeEntities = (text) => text.replace(/&(?:#(\d{1,6})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi, (whole, dec, hex, name) => {
+  if (name) return SRT_ENTITIES[name.toLowerCase()];
+  const code = dec ? Number(dec) : parseInt(hex, 16);
+  return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+});
+const cleanSrtText = (text) =>
+  decodeEntities(text.replace(SRT_BREAK, "\n").replace(SRT_ASS, "").replace(SRT_TAGS, ""))
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+
+/** SRT 읽기 → { items: [{ start, end, text }] (결과 영상 시간), skipped: 글이 비어 건너뛴 블록 수 } */
+export const parseSrtWithSkips = (text) => {
+  let skipped = 0;
   const blocks = String(text).replace(/^﻿/, "").replace(/\r\n?/g, "\n").split(/\n{2,}/);
   const items = [];
   for (const block of blocks) {
@@ -390,10 +424,15 @@ export const parseSrt = (text) => {
     if (timeIndex < 0) continue;
     const [from, to] = lines[timeIndex].split("-->").map((part) => part.trim().split(/\s+/)[0]);
     try {
-      items.push({ start: parseTime(from), end: parseTime(to), text: lines.slice(timeIndex + 1).join("\n").replace(/<[^>]+>/g, "") });
+      const item = { start: parseTime(from), end: parseTime(to), text: cleanSrtText(lines.slice(timeIndex + 1).join("\n")) };
+      if (item.text) items.push(item);
+      else skipped += 1;
     } catch {
       // 읽지 못한 줄은 건너뛴다
     }
   }
-  return items;
+  return { items, skipped };
 };
+
+/** SRT 읽기 → [{ start, end, text }] (결과 영상 시간) */
+export const parseSrt = (text) => parseSrtWithSkips(text).items;

@@ -12,7 +12,7 @@ import { canPickHandles, isProjectName, isVideoFile, pickFiles, stripExt } from 
 import { createMediaRegistry, idOfPath, UNSUPPORTED_BROWSER } from "../shared/media.js";
 import { sttStatus } from "../local/stt.js";
 import { isMac, MOD, shortcutOf, TAB_KEYS } from "../shared/keys.js";
-import { parseProject } from "../../../desktop/video/project.js";
+import { droppedNote, parseProject } from "../../../desktop/video/project.js";
 import "./host.css";
 import { trackPageview } from "./analytics.js";
 
@@ -295,7 +295,8 @@ const openProject = async ({ file, handle }, source) => {
   }
   if (!linked) return source;
   remember(handle);
-  return openDoc({ kind: "project", filePath: file.name, project: linked.project, transcripts: parsed.transcripts, missing: linked.missing, name: file.name, handle, revision: fileRevision(file) }, source);
+  // 웹판은 원본 영상을 사용자가 다시 고르는 구조라 '달라진 원본 영상'·'없는 장표 그림' 알림은 해당하지 않고, 건너뛴 편집만 알린다
+  return openDoc({ kind: "project", filePath: file.name, project: linked.project, transcripts: parsed.transcripts, missing: linked.missing, notes: [parsed.dropped ? droppedNote(parsed.dropped) : null].filter(Boolean), name: file.name, handle, revision: fileRevision(file) }, source);
 };
 
 const openVideo = async ({ file, handle }, source) => {

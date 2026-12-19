@@ -74,7 +74,7 @@ const payloadOf = async (spec = {}) => {
     loadId: doc.loadId,
     filePath: kind === "project" ? spec.filePath : null,
     name: spec.name || "새 탭",
-    doc: kind === "video" ? { kind, info: spec.info } : kind === "project" ? { kind, filePath: spec.filePath, project: spec.project, transcripts: spec.transcripts, missing: spec.missing || [] } : null,
+    doc: kind === "video" ? { kind, info: spec.info } : kind === "project" ? { kind, filePath: spec.filePath, project: spec.project, transcripts: spec.transcripts, missing: spec.missing || [], notes: spec.notes || [] } : null,
     reveal: false,
     recentFiles: kind ? [] : await recentList(),
     aiFolders: [],

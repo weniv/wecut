@@ -56,6 +56,18 @@ const run = (args, { onStdout, onStderr, signal, cwd } = {}) =>
     });
   });
 
+/** 캐시 쓰기: 임시 파일에 쓴 뒤 바꿔 끼운다 (쓰다 끊겨도 반쪽짜리가 남지 않게) */
+const writeCache = async (file, data) => {
+  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await fs.promises.writeFile(temp, data);
+    await fs.promises.rename(temp, file);
+  } catch (error) {
+    await fs.promises.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
+};
+
 const hms = (text) => {
   const match = String(text).match(/(\d+):(\d+):(\d+(?:\.\d+)?)/);
   return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) : 0;
@@ -195,8 +207,11 @@ const levels = (info, cacheDir, { audioTrack = null } = {}) => {
     if (count) push();
     if (code !== 0 && !out.length) throw new MediaError(`소리를 읽지 못했어요. ${stderr.trim().split("\n").pop() || ""}`, "AUDIO");
     const bytes = Buffer.from(Int8Array.from(out).buffer);
-    await fs.promises.mkdir(cacheDir, { recursive: true });
-    await fs.promises.writeFile(file, bytes);
+    // 중간에 끊긴 부분 결과는 이번에만 쓰고 캐시에 남기지 않는다 (다음에 다시 잰다)
+    if (code === 0) {
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      await writeCache(file, bytes);
+    }
     return bytes;
   })();
   levelJobs.set(key, job);
@@ -250,8 +265,10 @@ const motion = (info, cacheDir) => {
     });
     if (code !== 0 && !out.length) throw new MediaError(`화면을 읽지 못했어요. ${stderr.trim().split("\n").pop() || ""}`, "VIDEO");
     const bytes = Buffer.from(Uint16Array.from(out).buffer);
-    await fs.promises.mkdir(cacheDir, { recursive: true });
-    await fs.promises.writeFile(file, bytes);
+    if (code === 0) {
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      await writeCache(file, bytes);
+    }
     return bytes;
   };
   const job = fs.promises.readFile(file).catch(() => {
@@ -285,10 +302,12 @@ const thumbnails = (info, cacheDir) => {
     await fs.promises.mkdir(dir, { recursive: true });
     // 긴 영상은 열쇠 장면만 풀어 빠르게 만든다 (짧은 영상은 열쇠 장면이 드문 화면 녹화도 고르게 나오도록 모두 푼다)
     const fast = info.duration > 1800 ? ["-skip_frame", "nokey"] : [];
-    await run(["-v", "error", "-y", ...fast, "-i", info.path, "-an", "-sn", "-vf", `fps=1/${interval},scale=-2:72`, "-q:v", "6", path.join(dir, "%05d.jpg")]);
+    const { code, stderr } = await run(["-v", "error", "-y", ...fast, "-i", info.path, "-an", "-sn", "-vf", `fps=1/${interval},scale=-2:72`, "-q:v", "6", path.join(dir, "%05d.jpg")]);
     const count = (await fs.promises.readdir(dir)).filter((name) => name.endsWith(".jpg")).length;
+    if (!count) throw new MediaError(`타임라인 그림을 만들지 못했어요. ${stderr.trim().split("\n").pop() || ""}`, "THUMBS");
     const result = { key, interval, count };
-    await fs.promises.writeFile(done, JSON.stringify(result));
+    // 끝까지 못 만든 결과(종료 코드가 0이 아님)는 이번에만 쓰고 캐시(done.json)에 남기지 않는다
+    if (code === 0) await writeCache(done, JSON.stringify(result));
     return result;
   })();
   thumbJobs.set(key, job);

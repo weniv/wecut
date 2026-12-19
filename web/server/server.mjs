@@ -134,7 +134,14 @@ export const handle = async (req, res) => {
       return;
     }
     const url = new URL(req.url, "http://localhost");
-    const pathname = decodeURIComponent(url.pathname);
+    let pathname;
+    try {
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      // 깨진 퍼센트 인코딩(%E0%A4%A 등)은 서버 오류가 아니라 잘못된 요청이다
+      sendText(res, 400, "Bad request");
+      return;
+    }
     if (pathname.startsWith("/app-fonts/")) {
       const file = inside(FONT_DIR, pathname.slice("/app-fonts/".length));
       if (file && (await sendFile(req, res, file, { immutable: true }))) return;

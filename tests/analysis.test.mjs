@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { autoThreshold, findSilences, loudness, voicedRatio, waveform } from "../desktop/video/levels.js";
 import { describeTranscript, findWords, parseWhisper, segmentCutRanges, wordCutRanges } from "../desktop/video/transcript.js";
-import { cuesFromOutput, cuesFromTranscript, parseSrt, subtitleFrames, toSrt, visibleCues, addCues } from "../desktop/video/subtitles.js";
+import { cuesFromOutput, cuesFromTranscript, parseSrt, parseSrtWithSkips, subtitleFrames, toSrt, visibleCues, addCues } from "../desktop/video/subtitles.js";
 import { cutSourceRanges, layout } from "../desktop/video/timeline.js";
 import { fakeLevels, project60, sampleLevels, sampleProject, sampleTranscript, sampleWhisper } from "./helpers.mjs";
 
@@ -152,4 +152,42 @@ test("자막 장면: 겹치는 자막은 한 장면에 함께", () => {
       [4, 5, "나"],
     ]
   );
+});
+
+test("SRT 왕복: 자막 안 빈 줄은 한 줄바꿈으로 줄고, 글 속 <>는 남고, 서식 태그만 지워진다", () => {
+  const project = project60();
+  const media = project.media[0].id;
+  const withCues = { ...project, subtitles: addCues(project.subtitles, [
+    { start: 1, end: 2, text: "첫 줄\n\n둘째 줄" },
+    { start: 3, end: 4, text: "if a<b and c>d" },
+    { start: 5, end: 6, text: "   " },
+    { start: 7, end: 8, text: "끝" },
+  ].map((cue) => ({ ...cue, media }))).subtitles };
+  const items = parseSrt(toSrt(withCues));
+  assert.deepEqual(items.map((item) => item.text), ["첫 줄\n둘째 줄", "if a<b and c>d", "끝"]);
+  assert.equal(parseSrt("1\n00:00:01,000 --> 00:00:02,000\n<i>기울임</i> <font color=\"red\">빨강</font>\n")[0].text, "기울임 빨강");
+});
+
+test("SRT 가져오기: <br>는 줄바꿈으로, ASS 꾸밈·흔한 HTML 글자는 정리하고 a<b and c>d는 둔다", () => {
+  const one = (body) => parseSrt(`1\n00:00:01,000 --> 00:00:02,000\n${body}\n`)[0].text;
+  assert.equal(one("첫 줄<br>둘째 줄"), "첫 줄\n둘째 줄");
+  assert.equal(one("첫 줄<br/>둘째 줄<BR />셋째"), "첫 줄\n둘째 줄\n셋째");
+  assert.equal(one("{\\an8}위쪽 자막"), "위쪽 자막");
+  assert.equal(one("{\\pos(10,20)}{\\i1}글"), "글");
+  assert.equal(one("Tom &amp; Jerry &lt;3 &quot;hi&quot;&nbsp;끝"), "Tom & Jerry <3 \"hi\" 끝");
+  assert.equal(one("if a<b and c>d"), "if a<b and c>d");
+});
+
+test("SRT 가져오기: 글 속 {\\n}·{\\d+}·&amp;는 지우지 않고, 꾸밈만 빈 블록은 건너뛰며, 내보내기 왕복에서 글이 그대로예요", () => {
+  const one = (body) => parseSrt(`1\n00:00:01,000 --> 00:00:02,000\n${body}\n`)[0].text;
+  assert.equal(one("함수 {\\n} 와 {\\d+} 끝"), "함수 {\\n} 와 {\\d+} 끝");
+  assert.equal(one("{\\an8}{\\pos(10,20)}{\\b1}{\\c&HFFFFFF&}{\\fs40}글{\\r}"), "글");
+  const base = sampleProject();
+  const m = "m1";
+  const tricky = "코드 &amp; &lt;b&gt; {\\n} a<b";
+  const cues = addCues(base.subtitles, [{ media: m, start: 1, end: 2, text: tricky }]).subtitles;
+  const items = parseSrt(toSrt({ ...base, subtitles: cues }));
+  assert.equal(items[0].text, tricky);
+  assert.equal(parseSrtWithSkips("1\n00:00:01,000 --> 00:00:02,000\n{\\an8}\n\n2\n00:00:03,000 --> 00:00:04,000\n글\n").skipped, 1);
+  assert.deepEqual(parseSrt("1\n00:00:01,000 --> 00:00:02,000\n{\\an8}\n").length, 0);
 });

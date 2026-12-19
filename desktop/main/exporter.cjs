@@ -6,11 +6,14 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { spawn } = require("node:child_process");
 const media = require("./media.cjs");
+const { exportErrorMessage } = require("./fileErrors.cjs");
 
 class ExportJobError extends Error {
-  constructor(message, code = "EXPORT") {
+  /** detail은 ffmpeg가 남긴 영어 원문(사용자에게는 보이지 않고, 다시 시도할지 가리는 데만 쓴다) */
+  constructor(message, code = "EXPORT", detail = "") {
     super(message);
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -70,7 +73,7 @@ const exportVideo = async (request, { onProgress, signal, tempRoot = os.tmpdir()
     } catch (error) {
       if (error.code === "CANCELLED") throw error;
       // 소리 고르게(loudnorm)는 아주 짧은 완전 무음에서 NaN을 낸다: 그때는 고르게 맞추지 않고 다시
-      if (project.audio?.normalize && /NaN/.test(error.message)) {
+      if (project.audio?.normalize && /NaN/.test(error.detail || error.message)) {
         project = { ...project, audio: { ...project.audio, normalize: false } };
         onProgress?.(0);
         await attempt(encoder);
@@ -112,14 +115,17 @@ const runFfmpeg = (args, duration, { onProgress, signal }) =>
     });
     const abort = () => child.kill();
     signal?.addEventListener("abort", abort, { once: true });
-    child.on("error", (error) => reject(new ExportJobError(`ffmpeg를 실행하지 못했어요: ${error.message}`, "FFMPEG")));
+    child.on("error", (error) => reject(new ExportJobError(error.code === "ENOENT" ? "ffmpeg를 찾지 못했어요. 앱을 다시 설치해 주세요." : exportErrorMessage(`${error.code || ""} ${error.message}`), "FFMPEG")));
     child.on("close", (code) => {
       signal?.removeEventListener("abort", abort);
       if (signal?.aborted) reject(new ExportJobError("내보내기를 취소했어요.", "CANCELLED"));
       else if (code === 0) {
         onProgress?.(1);
         resolve();
-      } else reject(new ExportJobError(`내보내지 못했어요. ${stderr.trim().split("\n").slice(-3).join(" ")}`, "FFMPEG"));
+      } else {
+        const detail = stderr.trim().split("\n").slice(-3).join(" ");
+        reject(new ExportJobError(exportErrorMessage(detail), "FFMPEG", detail));
+      }
     });
   });
 

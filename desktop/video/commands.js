@@ -34,6 +34,14 @@ import { describeTranscript, segmentCutRanges, TranscriptError, wordCutRanges } 
 
 export class CommandError extends Error {}
 
+/** 배열 항목이 모두 객체인지 확인한다 (null·숫자가 들어오면 영어 TypeError 대신 쉬운 말로 알린다) */
+const requireObjects = (items) => {
+  items.forEach((item, index) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) fail(`${index + 1}번째 항목이 올바르지 않아요.`);
+  });
+  return items;
+};
+
 const fail = (message) => {
   throw new CommandError(message);
 };
@@ -637,7 +645,7 @@ const cut = (state, args) => {
   let next = project;
   const parts = [];
   const before = totalDuration(project);
-  const ranges = Array.isArray(args.ranges) ? args.ranges : args.start !== undefined ? [{ start: args.start, end: args.end }] : [];
+  const ranges = Array.isArray(args.ranges) ? requireObjects(args.ranges) : args.start !== undefined ? [{ start: args.start, end: args.end }] : [];
   if (ranges.length) {
     const output = ranges
       .map((range, index) => ({ start: time(range.start, `ranges[${index}].start`), end: time(range.end, `ranges[${index}].end`) }))
@@ -787,7 +795,7 @@ const moveClipCommand = (state, args) => {
  */
 const insertClipsCommand = (state, args) => {
   const { project } = state;
-  const items = Array.isArray(args.items) ? args.items : [];
+  const items = Array.isArray(args.items) ? requireObjects(args.items) : [];
   if (!items.length) fail("items에 [{ media, start, end }](원본 영상 시간)를 주세요.");
   const pieces = items.map((item, index) => {
     const media = mediaById(project, item.media) || project.media.find((entry) => entry.name === item.media) || (project.media.length === 1 && item.media === undefined ? project.media[0] : null);
@@ -855,8 +863,11 @@ const makeSubtitles = (state, args) => {
 
 const addSubtitles = (state, args) => {
   const { project } = state;
-  const items = Array.isArray(args.items) ? args.items : [];
+  const items = Array.isArray(args.items) ? requireObjects(args.items) : [];
   if (!items.length) fail("items에 [{ start, end, text }]를 주세요 (결과 영상 시간).");
+  items.forEach((item, index) => {
+    if (!String(item.text ?? "").trim()) fail(`${index + 1}번째 자막의 글자가 비었어요.`);
+  });
   let cues;
   try {
     cues = cuesFromOutput(project, items);
@@ -872,8 +883,11 @@ const addSubtitles = (state, args) => {
 
 const editSubtitles = (state, args) => {
   const { project } = state;
-  const items = Array.isArray(args.items) ? args.items : [];
+  const items = Array.isArray(args.items) ? requireObjects(args.items) : [];
   if (!items.length) fail("items에 [{ id, text?, start?, end? }]를 주세요.");
+  items.forEach((item, index) => {
+    if (item.text !== undefined && !String(item.text).trim()) fail(`${index + 1}번째 자막의 글자가 비었어요. 자막을 없애려면 delete_subtitles를 써 주세요.`);
+  });
   const laid = layout(project);
   let subtitles = [...project.subtitles];
   const marks = [];
@@ -923,12 +937,15 @@ const replaceInSubtitles = (state, args) => {
   } catch (error) {
     fail(error.message);
   }
-  if (!result.changed.length) return { text: `'${find}'이(가) 들어간 자막이 없어요.` };
+  const emptiedNote = result.emptied.length
+    ? `\n글이 모두 사라질 자막 ${result.emptied.length}개(${result.emptied.slice(0, 10).map((item) => `[${item.id}]`).join(" ")})는 그대로 뒀어요. 없애려면 delete_subtitles를 써 주세요.`
+    : "";
+  if (!result.changed.length) return { text: result.emptied.length ? `바꾸면 글이 빈 자막만 있어서 바꾸지 않았어요.${emptiedNote}` : `'${find}'이(가) 들어간 자막이 없어요.` };
   const lines = result.changed.slice(0, 20).map((item) => `  [${item.id}] ${item.before} → ${item.after}`);
   const marks = result.changed.flatMap((item) => visiblePieces(laid, result.subtitles.find((cue) => cue.id === item.id)));
   return {
     project: { ...project, subtitles: result.subtitles },
-    text: `자막 ${result.changed.length}개에서 '${find}' → '${args.replace ?? ""}'로 바꿨어요.\n${lines.join("\n")}${result.changed.length > lines.length ? `\n  … 그 밖에 ${result.changed.length - lines.length}개` : ""}`,
+    text: `자막 ${result.changed.length}개에서 '${find}' → '${args.replace ?? ""}'로 바꿨어요.\n${lines.join("\n")}${result.changed.length > lines.length ? `\n  … 그 밖에 ${result.changed.length - lines.length}개` : ""}${emptiedNote}`,
     marks,
     focus: marks[0] || null,
     label: "자막 찾아 바꾸기",

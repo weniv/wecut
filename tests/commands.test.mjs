@@ -410,3 +410,18 @@ test("화면 돌리기: 넣어 둔 캐릭터·글자는 점 크기를 지키고 
   assert.ok(character.x + half <= 1.002 && character.x - half >= -0.002, "캐릭터가 화면 안");
   assert.ok(text.size * 1280 <= before[1].size * 720 + 1 && text.x === 0.5);
 });
+
+test("AI 명령: 배열 항목이 null이면 영어 오류 대신 쉬운 말로 거절하고, 빈 글자 자막은 넣지 않는다", () => {
+  const state = { project: project60() };
+  const bad = (name, args, pattern) => assert.throws(() => runCommand(state, name, args), (error) => !(error instanceof TypeError) && pattern.test(error.message), name);
+  bad("cut", { ranges: [null] }, /1번째 항목이 올바르지 않아요/);
+  bad("insert_clips", { items: [{ media: "m1", start: 1, end: 3 }, null] }, /2번째 항목이 올바르지 않아요/);
+  bad("add_subtitles", { items: [null] }, /1번째 항목이 올바르지 않아요/);
+  bad("add_subtitles", { items: [{ start: 1, end: 2, text: "" }] }, /글자가 비었어요/);
+  bad("add_subtitles", { items: [{ start: 1, end: 2, text: "   " }] }, /글자가 비었어요/);
+  const added = runCommand(state, "add_subtitles", { items: [{ start: 1, end: 2, text: "안녕" }] });
+  bad("edit_subtitles", { items: [null] }, /1번째 항목이 올바르지 않아요/);
+  const next = { project: added.project };
+  assert.throws(() => runCommand(next, "edit_subtitles", { items: [{ id: added.project.subtitles[0].id, text: " " }] }), /글자가 비었어요/);
+  assert.equal(next.project.subtitles.length, 1);
+});

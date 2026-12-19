@@ -35,6 +35,9 @@ test("웹 서버: 정적 파일만, /api와 올리기(PUT·POST)는 없다, 교�
   assert.equal(character.headers.get("cross-origin-opener-policy"), "same-origin");
   assert.equal((await fetch(`${base}app-fonts/PretendardVariable.ttf`)).status, 200);
   assert.equal((await fetch(`${base}THIRD-PARTY-NOTICES.txt`)).status, 200);
+  // 깨진 퍼센트 인코딩은 500이 아니라 400
+  assert.equal((await fetch(`${base}%E0%A4%A`)).status, 400);
+  assert.equal((await fetch(`${base}characters/%E0%A4%A`)).status, 400);
   // 영상을 받던 길은 없다
   for (const pathname of ["api/health", "api/media/0123456789abcdef0123456789abcdef", "api/stt/status", "api/export"]) assert.equal((await fetch(`${base}${pathname}`)).status, 404, pathname);
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {

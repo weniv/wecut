@@ -117,5 +117,5 @@ test("Claude Code 창에서 묻지 않고 쓰는 읽기 도구: 첫 부탁의 ge
   const readOnly = server.TOOLS.filter((tool) => tool.annotations?.readOnlyHint).map((tool) => tool.name);
   assert.ok(readOnly.includes("get_open_projects"));
   assert.ok(readOnly.includes("read_transcript"));
-  for (const name of ["cut", "remove_silence", "save_project", "export_video", "delete_subtitles", "request_folder_access"]) assert.ok(!readOnly.includes(name), name);
+  for (const name of ["cut", "remove_silence", "save_project", "export_video", "delete_subtitles", "request_folder_access", "open_video", "seek"]) assert.ok(!readOnly.includes(name), name);
 });

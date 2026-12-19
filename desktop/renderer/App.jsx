@@ -25,7 +25,7 @@ const App = () => {
         setInitial({ key: `${next.loadId}-${Date.now()}`, project: createProject(doc.info), transcripts: {}, filePath: null, name: doc.info.name.replace(/\.[^.]+$/, ""), missing: [] });
         setMode("editor");
       } else if (doc?.kind === "project") {
-        setInitial({ key: `${next.loadId}-${Date.now()}`, project: doc.project, transcripts: doc.transcripts || {}, filePath: doc.filePath, name: next.name.replace(/\.wnv$/i, ""), missing: doc.missing || [], recoveredAt: doc.recoveredAt || null });
+        setInitial({ key: `${next.loadId}-${Date.now()}`, project: doc.project, transcripts: doc.transcripts || {}, filePath: doc.filePath, name: next.name.replace(/\.wnv$/i, ""), missing: doc.missing || [], notes: doc.notes || [], recoveredAt: doc.recoveredAt || null });
         setMode("editor");
       } else {
         setMode("start");

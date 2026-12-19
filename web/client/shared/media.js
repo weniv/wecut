@@ -210,19 +210,23 @@ export const createMediaRegistry = () => {
       }
       const { width: W, height: H } = project.output;
       const layers = [];
-      for (const item of overlays || []) {
-        let image = null;
-        if (item.png) image = await createImageBitmap(new Blob([item.png], { type: "image/png" }));
-        else if (item.character) {
-          const character = BUILTIN_CHARACTERS.find((entry) => entry.id === item.character);
-          if (character) image = await loadImage(new URL(`characters/${character.file}`, document.baseURI).href);
-          if (image && !(item.w > 0)) Object.assign(item, overlayBox(item, W, H, image.width / image.height));
+      // 실패·취소해도 그림(ImageBitmap)을 반드시 닫는다
+      try {
+        for (const item of overlays || []) {
+          let image = null;
+          if (item.png) image = await createImageBitmap(new Blob([item.png], { type: "image/png" }));
+          else if (item.character) {
+            const character = BUILTIN_CHARACTERS.find((entry) => entry.id === item.character);
+            if (character) image = await loadImage(new URL(`characters/${character.file}`, document.baseURI).href);
+            if (image && !(item.w > 0)) Object.assign(item, overlayBox(item, W, H, image.width / image.height));
+          }
+          if (image) layers.push({ ...item, image });
         }
-        if (image) layers.push({ ...item, image });
+        const result = await exportLocal({ project, quality, subtitleFrames, overlays: layers, sources, onProgress, signal });
+        return { ...result, blob: new Blob([result.buffer], { type: "video/mp4" }) };
+      } finally {
+        for (const layer of layers) layer.image.close?.();
       }
-      const result = await exportLocal({ project, quality, subtitleFrames, overlays: layers, sources, onProgress, signal });
-      for (const layer of layers) layer.image.close?.();
-      return { ...result, blob: new Blob([result.buffer], { type: "video/mp4" }) };
     },
   };
 };

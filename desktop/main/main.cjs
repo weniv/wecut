@@ -18,6 +18,8 @@ const { startBridge } = require("./aiBridge.cjs");
 const claudeConfig = require("./claudeConfig.cjs");
 const chatgptConfig = require("./chatgptConfig.cjs");
 const media = require("./media.cjs");
+const { saveErrorMessage } = require("./fileErrors.cjs");
+const { replaceFile } = require("./fileReplace.cjs");
 const stt = require("./stt.cjs");
 const { createRecovery } = require("./recovery.cjs");
 const claudeCodeConfig = require("./claudeCodeConfig.cjs");
@@ -292,9 +294,40 @@ const recoveryList = () => (recovery ? recovery.list({ skip: [...documents.value
  * 새 탭은 그 복구 파일을 물려받는다(같은 이름에 이어 적는다): 열자마자 또 멈추거나 꺼져도 남은 사본이 있게.
  * @param {{ skip?: object, crashes?: number[] }} options skip: 멈춰서 닫을 탭 (같은 프로젝트를 연 탭으로 보지 않는다), crashes: 이어 셀 멈춘 시각들
  */
+/**
+ * 프로젝트를 열 때 알릴 말: 건너뛴 편집, 달라진 원본 영상, 이 PC에서 찾지 못한 장표 그림.
+ * 원본은 크기·고친 시각이 다를 때만 길이를 다시 읽는다 (같으면 그대로라 읽지 않는다).
+ */
+const projectNotes = async (projectModule, project, items, dropped) => {
+  const notes = [];
+  const dropNote = projectModule.droppedNote(dropped);
+  if (dropNote) notes.push(dropNote);
+  for (const item of items) {
+    try {
+      const stat = await fs.promises.stat(item.path);
+      if (item.size && item.mtimeMs && stat.size === item.size && Math.round(stat.mtimeMs) === Math.round(item.mtimeMs)) continue;
+      const note = projectModule.mediaChangeNote(project, item, await media.probe(item.path));
+      if (note) notes.push(note);
+    } catch {
+      // 없는 영상은 missing으로 따로 알린다. 읽지 못하면 비교하지 않는다
+    }
+  }
+  const slideIds = [...new Set((project.overlays || []).map((item) => item.character).filter((id) => typeof id === "string" && id.startsWith("slide-")))];
+  if (slideIds.length) {
+    try {
+      const have = new Set((await listCharacters(charactersDir())).map((entry) => entry.id));
+      const lost = slideIds.filter((id) => !have.has(id)).length;
+      if (lost) notes.push(`장표 그림 ${lost}장을 이 컴퓨터에서 찾지 못했어요. 장표를 만든 컴퓨터에서 열거나 장표를 다시 만들어 주세요.`);
+    } catch {
+      // 목록을 못 읽으면 알리지 않는다
+    }
+  }
+  return notes;
+};
+
 const openRecovered = async (entry, { skip = null, crashes = [] } = {}) => {
   const { project: projectModule } = await engine();
-  const { project, transcripts, relatives } = projectModule.parseProject(await recovery.read(entry.id));
+  const { project, transcripts, relatives, dropped } = projectModule.parseProject(await recovery.read(entry.id));
   const base = entry.filePath ? path.dirname(entry.filePath) : null;
   const missing = [];
   const fixed = project.media.map((item) => {
@@ -307,7 +340,7 @@ const openRecovered = async (entry, { skip = null, crashes = [] } = {}) => {
   for (const item of fixed) allowMedia(item.path);
   // 같은 프로젝트가 다른 탭에 열려 있으면 그 파일에 덮어쓰지 않게 '제목 없음'으로 연다 (멈춘 탭 자신은 빼고 본다)
   const opened = entry.filePath && [...documents.values()].some((state) => state !== skip && !state.closed && samePath(state.filePath, entry.filePath));
-  const doc = { kind: "project", filePath: opened ? null : entry.filePath, name: entry.title || null, project: { ...project, media: fixed }, transcripts, missing, recoveredAt: entry.savedAt };
+  const doc = { kind: "project", filePath: opened ? null : entry.filePath, name: entry.title || null, project: { ...project, media: fixed }, transcripts, missing, notes: await projectNotes(projectModule, project, fixed.filter((item) => !missing.includes(item.path)), dropped), recoveredAt: entry.savedAt };
   const host = skip?.host && !skip.host.win.isDestroyed() ? skip.host : focusedHost();
   const blank = [...documents.values()].find((state) => isBlank(state) && state.host === host);
   let state;
@@ -590,7 +623,7 @@ const probeVideo = async (filePath) => {
 const loadProjectDoc = async (filePath) => {
   const { project: projectModule } = await engine();
   const text = await fs.promises.readFile(filePath, "utf8");
-  const { project, transcripts, relatives } = projectModule.parseProject(text);
+  const { project, transcripts, relatives, dropped } = projectModule.parseProject(text);
   const missing = [];
   const fixed = project.media.map((item) => {
     if (fs.existsSync(item.path)) return item;
@@ -600,7 +633,7 @@ const loadProjectDoc = async (filePath) => {
     return item;
   });
   for (const item of fixed) allowMedia(item.path);
-  return { kind: "project", filePath, project: { ...project, media: fixed }, transcripts, missing };
+  return { kind: "project", filePath, project: { ...project, media: fixed }, transcripts, missing, notes: await projectNotes(projectModule, project, fixed.filter((item) => !missing.includes(item.path)), dropped) };
 };
 
 const loadPath = async (filePath, win) => {
@@ -1513,10 +1546,10 @@ ipcMain.handle("doc:save", async (event, { text, saveAs = false, target = null, 
     if (result.canceled || !result.filePath) return null;
     filePath = isProjectPath(result.filePath) ? result.filePath : `${result.filePath}.${PROJECT_EXTENSION}`;
   }
+  const temp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.tmp`);
   try {
-    const temp = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.tmp`);
     await fs.promises.writeFile(temp, String(text), "utf8");
-    await fs.promises.rename(temp, filePath);
+    await replaceFile(temp, filePath);
     state.filePath = filePath;
     state.name = null;
     state.hasDoc = true;
@@ -1524,7 +1557,10 @@ ipcMain.handle("doc:save", async (event, { text, saveAs = false, target = null, 
     updateTitle(state);
     return { filePath, name: path.basename(filePath) };
   } catch (error) {
-    return { error: error.code === "EACCES" || error.code === "EPERM" ? "이 폴더에 저장할 권한이 없어요." : error.message };
+    // 원본이 옆으로 비켜진 채 남았으면 새 내용이 든 임시 파일도 지우지 않는다
+    if (error?.asidePath) error.tempPath = temp;
+    else await fs.promises.rm(temp, { force: true }).catch(() => {});
+    return { error: saveErrorMessage(error) };
   }
 });
 

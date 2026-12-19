@@ -45,6 +45,18 @@ const SilenceDialog = ({ state, motionReady, onNeedMotion, onPreview, onApply, o
     return () => clearTimeout(timer);
   }, [found, onPreview]);
 
+  // Esc로 닫기: 창이 떠 있는 동안은 뒤쪽 편집 글쇠가 아니라 창이 Esc를 받는다
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
   const title = stills ? "멈춘 화면 자르기" : "무음 자르기";
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>

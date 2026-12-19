@@ -9,6 +9,9 @@ import { BridgeError, createBridge } from "./bridge.mjs";
 import { characterListLines } from "../video/characters.js";
 import { checkSlides, deckHtml, MAX_SLIDE_HTML } from "../video/slides.js";
 
+/** 묻지 않고 쓰는 읽기 도구(server.cjs의 readOnlyHint) 가운데 편집 화면에 부탁하는 것들: 열린 탭만 대상으로 한다 */
+export const READ_ONLY_RUN = new Set(["read_project", "read_transcript", "find_silences", "find_stills", "screen_overview", "find_scenes", "audio_levels", "get_frames", "list_subtitles", "export_status"]);
+
 export class ToolError extends Error {}
 export { BridgeError };
 
@@ -94,7 +97,7 @@ export const createTools = ({ userDataDir, launch }) => {
    * 어느 탭에서 할지. 비우면 지금 보는 탭. 열리지 않은 영상·프로젝트는 앱에서 연다.
    * @returns {Promise<{ tab: number, item?: object }>}
    */
-  const target = async (input) => {
+  const target = async (input, { open: mayOpen = true } = {}) => {
     if (input === undefined || input === null || String(input).trim() === "") {
       const list = (await openProjects()) || [];
       const active = list.find((item) => item.active) || (list.length === 1 ? list[0] : null);
@@ -116,6 +119,8 @@ export const createTools = ({ userDataDir, launch }) => {
     const filePath = resolvePath(raw, "project");
     const open = list.find((item) => samePath(item.path, filePath) || (item.media || []).some((media) => samePath(media, filePath)));
     if (open) return { tab: open.tab, item: open };
+    // 묻지 않고 쓰게 한 읽기 도구는 열려 있지 않은 파일을 대신 열지 않는다 (탭이 생기고 꺼진 앱이 켜진다)
+    if (!mayOpen) throw new ToolError(`wecut에 열려 있지 않은 영상이에요. open_video로 먼저 열어 주세요: ${filePath}`);
     if (!VIDEO.test(filePath) && !PROJECT.test(filePath)) throw new ToolError("영상 파일(.mp4 .mov …)이나 wecut 프로젝트(.wnv)만 다룰 수 있어요.");
     if (!inFolders(filePath)) throw outside(filePath);
     if (!fs.existsSync(filePath)) throw new ToolError(`파일이 없어요: ${filePath}`);
@@ -130,7 +135,7 @@ export const createTools = ({ userDataDir, launch }) => {
   /** 편집 화면에 명령 하나 */
   const run = async (command, args = {}) => {
     const { project, ...rest } = args;
-    const { tab } = await target(project);
+    const { tab } = await target(project, { open: !READ_ONLY_RUN.has(command) });
     return bridge.call("run", { tab, command, args: rest }, waitOptions(rest));
   };
 

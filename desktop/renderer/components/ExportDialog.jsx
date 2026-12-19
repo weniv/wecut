@@ -1,5 +1,5 @@
 // 영상 내보내기 창: 화질 고르기 → 저장할 곳 → 진행률 → 다 되면 폴더 열기.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatTime } from "../../video/time.js";
 import { totalDuration } from "../../video/timeline.js";
 import { formatRemaining } from "../../video/eta.js";
@@ -25,6 +25,18 @@ const ExportDialog = ({ state, project, onClose, onStart, onCancel, onShow, onLo
   const running = state.running;
   const percent = Math.round((state.ratio || 0) * 100);
   const total = totalDuration(project);
+
+  // Esc로 닫기: 창이 떠 있는 동안은 뒤쪽 편집 글쇠가 아니라 창이 Esc를 받는다
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== "Escape" || event.isComposing || running) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose, running]);
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !running && onClose()}>

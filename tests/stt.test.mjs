@@ -227,3 +227,15 @@ test("자신 없는 낱말은 대본에 (?)로 보이고, 머리말이 단어장
   assert.match(text, /헬크가\(\?\) 있습니다/);
   assert.match(text, /vocabulary/);
 });
+
+test("replace_in_subtitles: 바꾸면 글이 비는 자막은 그대로 두고 알린다 (빈 자막이 남지 않는다)", () => {
+  const project = { ...sampleProject(), subtitles: [{ id: 1, media: "m1", start: 1, end: 2, text: "음" }, { id: 2, media: "m1", start: 3, end: 4, text: "음 안녕 " }] };
+  const state = { project, transcripts: { m1: sampleTranscript() }, characters: BUILTIN_CHARACTERS };
+  const result = runCommand(state, "replace_in_subtitles", { find: "음", replace: "" });
+  assert.deepEqual(result.project.subtitles.map((cue) => cue.text), ["음", "안녕"]);
+  assert.match(result.text, /\[1\]/);
+  assert.match(result.text, /delete_subtitles/);
+  const only = runCommand({ ...state, project: { ...project, subtitles: [project.subtitles[0]] } }, "replace_in_subtitles", { find: "음", replace: "" });
+  assert.equal(only.project, undefined);
+  assert.match(only.text, /바꾸지 않았어요/);
+});
