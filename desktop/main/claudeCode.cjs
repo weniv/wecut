@@ -6,7 +6,7 @@
 //   1. 연결: Claude Code 설정 파일을 직접 고치지 않고 Claude Code 자신의 명령을 부른다.
 //        넣기  claude mcp add-json --scope user <서버> '<JSON>'  (이미 있으면 먼저 빼고 다시 넣어 바뀐 설치 자리를 반영한다)
 //        빼기  claude mcp remove --scope user <서버>
-//        확인  claude mcp get <서버>  (종료 코드 0이면 있다. 서버를 한 번 띄워 살아 있는지까지 본다)
+//        확인  claude mcp get <서버>  (종료 코드 0이면 있다. 신뢰한 폴더에서는 서버를 한 번 띄워 살아 있는지까지 본다)
 //      claude를 못 찾거나 명령이 실패하면 Claude Code 대화창에 붙여 넣을 "등록 요청" 글을 만든다. Claude가 자기 셸에 맞게 실행한다.
 //   2. 열기: 새 터미널 창에 claude를 띄운다. 문서 폴더에서 시작하고, 첫 부탁과 읽기 도구 허락(--allowedTools)을 함께 넘긴다.
 //
@@ -66,8 +66,17 @@ const pointsTo = (description, entry, platform = process.platform) => {
   return Object.entries(entry.env || {}).every(([key, value]) => String(description).split(/\r?\n/).some((text) => text.trim() === `${key}=${value}`));
 };
 
-/** 등록만 됐어도 CLI는 종료 코드 0이다. 실제 연결 상태는 별도로 본다. */
-const isHealthy = (description) => /^\s*Status:\s*[^\r\n]*\bConnected\s*$/im.test(String(description || "")) && !/^\s*Status:.*\b(?:not|disconnected)\b/im.test(String(description || ""));
+/**
+ * 연결된 것으로 볼지. 등록만 됐어도 CLI는 종료 코드 0이라 Status 줄을 본다.
+ * Claude Code 2.1.3xx부터는 사용자가 아직 신뢰하지 않은 폴더에서 서버를 띄워 보지 않고 "- Not checked (folder not trusted…)"라고 답한다.
+ * 앱은 보통 그런 폴더(설치 폴더 등)에서 묻게 되므로, 이때는 고장이 아니라 '등록됐고 확인만 못 한 것'으로 보고 연결된 것으로 둔다.
+ * 그러지 않으면 연결해 두고도 앱을 켤 때마다 연결이 안 된 것으로 보인다. 실행 파일 자리가 맞는지는 pointsTo()가 따로 본다.
+ */
+const isHealthy = (description) => {
+  const status = String(description || "").match(/^[ \t]*Status:[ \t]*(.*?)[ \t]*$/im)?.[1] || "";
+  if (/\bNot checked\b/i.test(status)) return true;
+  return /\bConnected$/i.test(status) && !/\b(?:not|disconnected)\b/i.test(status);
+};
 
 const readUserEntry = (serverName, env = process.env) => {
   const file = path.join(env.CLAUDE_CONFIG_DIR || os.homedir(), ".claude.json");

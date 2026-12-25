@@ -71,7 +71,9 @@ if (entry) {
 const got = await run(claude, claudeCode.getArgs(), 90_000);
 if (got.code === 0) {
   const status = got.stdout.split(/\r?\n/).find((line) => /Status:/i.test(line))?.trim() || "(상태 줄 없음)";
-  (/connected/i.test(status) && !/failed|not/i.test(status) ? ok : bad)(`claude mcp get ${NAME} → ${status}`);
+  // 신뢰하지 않은 폴더에서는 Claude Code가 서버를 띄워 보지 않는다. 고장이 아니라 확인을 못 한 것이다
+  if (/not checked/i.test(status)) note(`claude mcp get ${NAME} → ${status} (이 폴더를 Claude Code에서 신뢰한 뒤 다시 돌리면 실제 연결까지 봐요)`);
+  else (claudeCode.isHealthy(got.stdout) ? ok : bad)(`claude mcp get ${NAME} → ${status}`);
 } else if (entry) {
   bad(`claude mcp get ${NAME} 실패 (종료 코드 ${got.code}) ${got.stderr.trim()}`);
 }

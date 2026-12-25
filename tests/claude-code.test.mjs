@@ -103,6 +103,14 @@ test("Claude Code 연결: 느린 확인(get) 없이 예전 항목을 빼고(없�
 
   assert.equal(await claudeCode.isConnected("claude.exe", fakeRun({ get: { code: 0, stdout: `${NAME}:\n  Status: ✔ Connected` } }).run), true);
   assert.equal(await claudeCode.isConnected("claude.exe", fakeRun({ get: { code: 0, stdout: `${NAME}:\n  Status: ✗ Failed to connect` } }).run), false);
+  // 신뢰하지 않은 폴더에서는 Claude Code가 서버를 띄워 보지 않는다(2.1.3xx). 등록돼 있으니 연결된 것으로 본다
+  const status = async (text) => claudeCode.isConnected("claude.exe", fakeRun({ get: { code: 0, stdout: `${NAME}:\r\n  Scope: User config\r\n  Status: ${text}\r\n  Type: stdio\r\n` } }).run);
+  assert.equal(await status("- Not checked (folder not trusted; run `claude` here)"), true);
+  assert.equal(await status("✔ Connected"), true);
+  assert.equal(await status("✘ Failed to connect"), false);
+  assert.equal(await status("Not connected"), false);
+  assert.equal(await status("⏸ Pending approval"), false);
+  assert.equal(await status("Disconnected"), false);
   assert.equal(await claudeCode.isConnected("claude.exe", fakeRun({ get: { code: 1 } }).run), false);
   // 시간 초과는 "없다"가 아니다
   await assert.rejects(claudeCode.isConnected("claude.exe", fakeRun({ get: { code: 1, timedOut: true } }).run), /답하지 않아요/);
