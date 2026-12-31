@@ -1,5 +1,5 @@
 // 자막·글자 상자·캐릭터 그리기. 미리보기(화면 크기)와 내보내기(결과 영상 크기 PNG)가 같은 함수를 쓴다.
-import { animate, overlayBox } from "../../video/overlays.js";
+import { TEXT_LINE, TEXT_PAD, TEXT_PAD_BOX, animate, overlayBox } from "../../video/overlays.js";
 
 export const FONT_FAMILY = '"Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif';
 const LINE_HEIGHT = 1.28;
@@ -141,8 +141,8 @@ export const textImage = (overlay, H) => {
   probe.font = fontOf(800, size);
   const lines = String(overlay.text || " ").split("\n");
   const padX = overlay.box ? size * 0.55 : size * 0.12;
-  const padY = overlay.box ? size * 0.3 : size * 0.12;
-  const lineHeight = size * 1.22;
+  const padY = size * (overlay.box ? TEXT_PAD_BOX : TEXT_PAD);
+  const lineHeight = size * TEXT_LINE;
   const width = Math.ceil(Math.max(...lines.map((line) => probe.measureText(line).width)) + padX * 2);
   const height = Math.ceil(lines.length * lineHeight + padY * 2);
   const canvas = createCanvas(Math.max(2, width), Math.max(2, height));

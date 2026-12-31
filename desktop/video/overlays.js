@@ -30,11 +30,12 @@ export const MARGIN = 0.04;
  * @param {number} size 높이 (화면 높이 비율)
  * @param {number} aspect 너비/높이
  * @param {number} frameAspect 화면 너비/높이 (16:9면 1.777…)
+ * @param {number} boxHeight 상자 높이 (화면 높이 비율). 글자 상자는 글자 크기보다 높다 (textBoxHeight)
  */
-export const positionOf = (name, size, aspect, frameAspect = 16 / 9) => {
+export const positionOf = (name, size, aspect, frameAspect = 16 / 9, boxHeight = size) => {
   if (!POSITIONS[name]) return null;
   const halfW = (size * aspect) / frameAspect / 2;
-  const halfH = size / 2;
+  const halfH = boxHeight / 2;
   const marginX = MARGIN / frameAspect;
   const horizontal = name.endsWith("left") ? "left" : name.endsWith("right") ? "right" : "center";
   const vertical = name.startsWith("top") ? "top" : name.startsWith("bottom") ? "bottom" : "middle";
@@ -42,6 +43,12 @@ export const positionOf = (name, size, aspect, frameAspect = 16 / 9) => {
   const y = vertical === "top" ? MARGIN + halfH : vertical === "bottom" ? 1 - MARGIN - halfH : 0.5;
   return { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
 };
+
+/** 글자 상자의 높이 (화면 높이 비율). 그리는 곳(renderer/lib/draw.js의 textImage)과 같은 셈이다 */
+export const textBoxHeight = (text, size, box = true) => size * (String(text || " ").split("\n").length * TEXT_LINE + (box ? TEXT_PAD_BOX : TEXT_PAD) * 2);
+export const TEXT_LINE = 1.22;
+export const TEXT_PAD_BOX = 0.3;
+export const TEXT_PAD = 0.12;
 
 /** 가운데 좌표 → 가장 가까운 자리 이름 (AI에게 알려 줄 때) */
 export const positionName = (x, y) => {

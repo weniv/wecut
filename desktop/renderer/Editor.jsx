@@ -11,7 +11,7 @@ import { expandRange, replaceSegments, segmentCutRanges } from "../video/transcr
 import { createEta, formatRemaining, overallRatio } from "../video/eta.js";
 import { COMMAND_LABELS, CommandError, EDIT_COMMANDS, READ_COMMANDS, runCommand, sourceCutNote } from "../video/commands.js";
 import { formatTime, parseTime, r3 } from "../video/time.js";
-import { DEFAULT_CHARACTER, DEFAULT_TEXT, overlayAsArgs, positionOf } from "../video/overlays.js";
+import { DEFAULT_CHARACTER, DEFAULT_TEXT, overlayAsArgs, positionOf, textBoxHeight } from "../video/overlays.js";
 import { createClock, useClockTime } from "./lib/clock.js";
 import { composeFrame, composeFramePng, composeSheet, exportOverlays, renderSubtitleFrames } from "./lib/render.js";
 import { MOD } from "./lib/shortcuts.js";
@@ -648,8 +648,9 @@ const Editor = ({ initial, payload, onReady }) => {
         const spot = positionOf(DEFAULT_CHARACTER.position, DEFAULT_CHARACTER.size, character ? character.width / character.height : 1, frameAspect);
         item = { kind, character: value, size: DEFAULT_CHARACTER.size, ...spot, anim: DEFAULT_CHARACTER.anim, flip: false };
       } else {
-        const spot = positionOf(DEFAULT_TEXT.position, DEFAULT_TEXT.size * 1.6, 6, frameAspect);
-        item = { kind, text: value || "제목을 쓰세요", size: DEFAULT_TEXT.size, ...spot, anim: DEFAULT_TEXT.anim, color: DEFAULT_TEXT.color, box: true, boxColor: DEFAULT_TEXT.boxColor };
+        const text = value || "제목을 쓰세요";
+        const spot = positionOf(DEFAULT_TEXT.position, DEFAULT_TEXT.size, 6, frameAspect, textBoxHeight(text, DEFAULT_TEXT.size));
+        item = { kind, text, size: DEFAULT_TEXT.size, ...spot, anim: DEFAULT_TEXT.anim, color: DEFAULT_TEXT.color, box: true, boxColor: DEFAULT_TEXT.boxColor };
       }
       const overlay = { id: nextId(current.overlays), media: piece.media, start: r3(piece.start), end: r3(piece.end), ...item };
       commit({ ...current, overlays: [...current.overlays, overlay] }, kind === "character" ? "캐릭터 넣기" : "글자 넣기");

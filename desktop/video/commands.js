@@ -8,7 +8,7 @@
 import { autoThreshold, findSilences, loudness, voicedRatio } from "./levels.js";
 import { findSceneChanges, findStills, meanBrightness, movingRatio, pictureEnd, STILL_RATIO } from "./motion.js";
 import { characterListLines, findCharacter, missingCharacterText } from "./characters.js";
-import { ANIMATIONS, DEFAULT_CHARACTER, DEFAULT_TEXT, POSITIONS, positionName, positionOf, refitOverlay } from "./overlays.js";
+import { ANIMATIONS, DEFAULT_CHARACTER, DEFAULT_TEXT, POSITIONS, positionName, positionOf, refitOverlay, textBoxHeight } from "./overlays.js";
 import { mediaById, turnedSize, turnOf } from "./project.js";
 import { SUBTITLE_PRESETS, addCues, cuesFromOutput, cuesFromTranscript, normalizeStyle, visibleCues, subtitlesFromTranscript, describeCleaning, replaceInCues, splitCue, mergeCues, textSplitIndex } from "./subtitles.js";
 import { formatTime, parseTime, r3, TimeError } from "./time.js";
@@ -187,18 +187,19 @@ const anchorRange = (project, start, end) => {
   return piece;
 };
 
-const placement = (args, defaults, aspect, frameAspect, current = null) => {
+/** heightOf: 크기 → 상자 높이. 글자 상자는 글자 크기보다 높아서, 크기로만 재면 큰 제목이 화면 밖으로 나간다 */
+const placement = (args, defaults, aspect, frameAspect, current = null, heightOf = (size) => size) => {
   const size = args.size !== undefined ? Math.min(1, Math.max(0.02, Number(args.size) > 1 ? Number(args.size) / 100 : Number(args.size))) : current?.size ?? defaults.size;
   let x = current?.x;
   let y = current?.y;
   if (args.position) {
-    const spot = positionOf(args.position, size, aspect, frameAspect);
+    const spot = positionOf(args.position, size, aspect, frameAspect, heightOf(size));
     if (!spot) fail(`position은 ${Object.keys(POSITIONS).join(", ")} 중 하나예요.`);
     ({ x, y } = spot);
   }
   if (args.x !== undefined) x = Math.min(1, Math.max(0, Number(args.x)));
   if (args.y !== undefined) y = Math.min(1, Math.max(0, Number(args.y)));
-  if (x === undefined || y === undefined) ({ x, y } = positionOf(defaults.position, size, aspect, frameAspect));
+  if (x === undefined || y === undefined) ({ x, y } = positionOf(defaults.position, size, aspect, frameAspect, heightOf(size)));
   return { size: r3(size), x: r3(x), y: r3(y) };
 };
 
@@ -1080,13 +1081,14 @@ const addOverlay = (state, args, kind) => {
     if (!text) fail("text에 넣을 글자를 주세요.");
     // 글자 상자는 글 길이로 너비를 어림한다 (화면이 실제 크기로 다시 잰다)
     const aspect = Math.max(1, Math.min(14, text.split("\n").reduce((max, line) => Math.max(max, line.length), 0) * 0.62 + 0.8));
+    const box = args.box === undefined ? DEFAULT_TEXT.box : !!args.box;
     overlay = {
       kind,
       text,
-      ...placement(args, DEFAULT_TEXT, aspect, frameAspect),
+      ...placement(args, DEFAULT_TEXT, aspect, frameAspect, null, (size) => textBoxHeight(text, size, box)),
       anim: animArg(args.animation, DEFAULT_TEXT.anim),
       color: colorArg(args.color, "color") || DEFAULT_TEXT.color,
-      box: args.box === undefined ? DEFAULT_TEXT.box : !!args.box,
+      box,
       boxColor: colorArg(args.box_color, "box_color") || DEFAULT_TEXT.boxColor,
     };
   }
@@ -1122,7 +1124,7 @@ const updateOverlay = (state, args) => {
   if (item.kind === "character" && args.character !== undefined) item.character = needCharacter(state.characters || [], args.character).id;
   const character = item.kind === "character" ? (state.characters || []).find((entry) => entry.id === item.character) : null;
   const aspect = character ? character.width / character.height : textAspect(args.text ?? item.text);
-  item = { ...item, ...placement(args, item.kind === "character" ? DEFAULT_CHARACTER : DEFAULT_TEXT, aspect, frameAspect, item) };
+  item = { ...item, ...placement(args, item.kind === "character" ? DEFAULT_CHARACTER : DEFAULT_TEXT, aspect, frameAspect, item, item.kind === "text" ? (size) => textBoxHeight(args.text ?? item.text, size, args.box ?? item.box) : undefined) };
   if (args.animation !== undefined) item.anim = animArg(args.animation, item.anim);
   if (args.flip !== undefined) item.flip = !!args.flip;
   if (item.kind === "text") {

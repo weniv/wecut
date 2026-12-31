@@ -5,6 +5,7 @@ import { runCommand, isEditCommand, READ_COMMANDS, EDIT_COMMANDS, sourceCutNote 
 import { layout, moveClip, pieceNear, setAudio, splitAt, totalDuration, visiblePieces } from "../desktop/video/timeline.js";
 import { addMedia, parseProject, serializeProject, turnedSize, turnOf } from "../desktop/video/project.js";
 import { BUILTIN_CHARACTERS } from "../desktop/characters/catalog.js";
+import { MARGIN, textBoxHeight } from "../desktop/video/overlays.js";
 import { project60, sampleLevels, sampleProject, sampleTranscript, videoInfo } from "./helpers.mjs";
 
 const state = (project = sampleProject(), extra = {}) => ({
@@ -409,6 +410,17 @@ test("화면 돌리기: 넣어 둔 캐릭터·글자는 점 크기를 지키고 
   const half = (character.size * 1280 * (width / height)) / 720 / 2;
   assert.ok(character.x + half <= 1.002 && character.x - half >= -0.002, "캐릭터가 화면 안");
   assert.ok(text.size * 1280 <= before[1].size * 720 + 1 && text.x === 0.5);
+});
+
+test("글자 넣기: 큰 제목과 두 줄 제목도 위·아래 끝에서 여백을 두고 화면 안에 놓인다", () => {
+  for (const [text, size] of [["주문 확인 방법", 9], ["주문 확인 방법\n월요일 아침", 12]]) {
+    for (const position of ["top", "bottom"]) {
+      const item = apply(state(), "add_text", { text, size, start: 0, end: 3, position }).next.project.overlays[0];
+      const half = textBoxHeight(item.text, item.size, item.box) / 2;
+      const gap = position === "top" ? item.y - half : 1 - item.y - half;
+      assert.ok(Math.abs(gap - MARGIN) < 0.002, `${text.length}자 ${position}: 여백 ${gap}`);
+    }
+  }
 });
 
 test("AI 명령: 배열 항목이 null이면 영어 오류 대신 쉬운 말로 거절하고, 빈 글자 자막은 넣지 않는다", () => {
